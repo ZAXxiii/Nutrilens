@@ -1,0 +1,55 @@
+html { scroll-behavior: smooth; }
+html, body {
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  background: #f5f7f5;
+  color: #0f172a;
+  -webkit-font-smoothing: antialiased;
+}
+button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
+button:active:not(:disabled) { transform: scale(0.98); }
+
+.glass-nav {
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.card {
+  background: #ffffff;
+  border: 1px solid #e7ece8;
+  border-radius: 1.25rem;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04), 0 8px 24px rgba(15, 23, 42, 0.03);
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.ring-progress {
+  transition: stroke-dashoffset 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tab-pill-active {
+  background: #065f46;
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(6, 95, 70, 0.25);
+}
+
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+@keyframes fadeSlideUp {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.animate-view { animation: fadeSlideUp 0.22s ease-out; }
+
+@keyframes pulseScan {
+  0%, 100% { transform: translateY(0%); opacity: 0.9; }
+  50% { transform: translateY(100%); opacity: 0.4; }
+}
+.scan-line {
+  position: absolute;
+  left: 0; right: 0; top: 0;
+  height: 3px;
+  background: linear-gradient(90deg, transparent, #10b981, transparent);
+  box-shadow: 0 0 14px rgba(16, 185, 129, 0.85);
+  animation: pulseScan 1.6s ease-in-out infinite;
+}
