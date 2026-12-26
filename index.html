@@ -632,34 +632,36 @@
         <!-- Full Week Overview -->
         <div id="plannerWeekOverview" class="hidden grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4"></div>
 
-        <!-- Curated Meal Library -->
+        <!-- Category-Wise Home Meal Library -->
         <div class="card p-6 space-y-4">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h2 class="text-base font-extrabold text-slate-900">Meal Library</h2>
-              <p class="text-xs text-slate-500">Create your own custom meals with ingredients to plan your week and auto-build your grocery list.</p>
+              <p class="text-xs text-slate-500">Easy home-cookable meals grouped by macro category (basic kitchen ingredients &amp; tools), plus your own custom meals.</p>
             </div>
-            <button id="openCustomMealModalBtn" class="px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold border border-emerald-200/80 flex items-center gap-1.5 self-start">
+            <button id="openCustomMealModalBtn" class="px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold border border-emerald-200/80 flex items-center gap-1.5 self-start shrink-0">
               <i data-lucide="plus" class="w-3.5 h-3.5"></i> Create Custom Meal
             </button>
           </div>
 
-          <div class="flex flex-col sm:flex-row gap-2.5">
-            <div class="relative flex-1">
+          <div class="flex flex-col gap-2.5">
+            <div class="relative">
               <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
-              <input id="librarySearchInput" type="text" placeholder="Search your custom meals..." class="w-full pl-9 pr-4 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              <input id="librarySearchInput" type="text" placeholder="Search meals or ingredients (e.g. paneer, eggs, oats, soya)..." class="w-full pl-9 pr-4 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
             </div>
-            <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar" id="libraryFilterBtns">
-              <button data-filter="all" class="lib-filter px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-700 text-white shrink-0">All</button>
-              <button data-filter="veg" class="lib-filter px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 shrink-0">Vegetarian</button>
+            <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5" id="libraryFilterBtns">
+              <button data-filter="all" class="lib-filter px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-700 text-white shrink-0">All Categories</button>
               <button data-filter="high-protein" class="lib-filter px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 shrink-0">High Protein</button>
-              <button data-filter="breakfast" class="lib-filter px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 shrink-0">Breakfast</button>
-              <button data-filter="lunch" class="lib-filter px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 shrink-0">Lunch/Dinner</button>
-              <button data-filter="snack" class="lib-filter px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 shrink-0">Snacks</button>
+              <button data-filter="low-cal-high-macros" class="lib-filter px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 shrink-0">Low Cal · High Macros</button>
+              <button data-filter="high-carbs" class="lib-filter px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 shrink-0">High Carbs</button>
+              <button data-filter="high-fat" class="lib-filter px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 shrink-0">High Fat</button>
+              <button data-filter="high-calories" class="lib-filter px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 shrink-0">High Calories</button>
+              <button data-filter="custom" class="lib-filter px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 shrink-0">My Custom</button>
+              <button data-filter="veg" class="lib-filter px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 shrink-0">Veg Only</button>
             </div>
           </div>
 
-          <div id="mealLibraryGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5"></div>
+          <div id="mealLibraryGrid" class="space-y-6"></div>
         </div>
       </section>
 
@@ -1123,6 +1125,18 @@
           <label class="block text-xs font-semibold text-emerald-700">Fiber (g)
             <input id="modalMealFiber" type="number" min="0" value="0" class="mt-1 w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-bold" />
           </label>
+        </div>
+        <!-- Macro Category (for Custom Meal Library) -->
+        <div id="modalCategoryWrap" class="hidden">
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Macro Category</label>
+          <select id="modalMealCategory" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white">
+            <option value="auto">Auto-detect from macros</option>
+            <option value="high-protein">High Protein</option>
+            <option value="low-cal-high-macros">Low Cal · High Macros</option>
+            <option value="high-carbs">High Carbs</option>
+            <option value="high-fat">High Fat</option>
+            <option value="high-calories">High Calories</option>
+          </select>
         </div>
         <!-- Ingredients List (for Custom Meal Library) -->
         <div id="modalIngredientsSection" class="hidden pt-2 border-t border-slate-100 space-y-2.5">
