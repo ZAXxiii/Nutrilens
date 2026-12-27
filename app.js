@@ -75,6 +75,9 @@
       const ACCENT_STORAGE_KEY = 'nutrilens_accent_v1';
       const CARD_STYLE_STORAGE_KEY = 'nutrilens_card_style_v1';
       const FONT_SIZE_STORAGE_KEY = 'nutrilens_font_size_v1';
+      const DISMISSED_ANN_KEY = 'nutrilens_dismissed_ann_v1';
+      let globalAnnouncementText = '';
+      let globalDailyScanLimit = 0;
       const celebratedGoals = new Set();
       let goalBurstReady = false;
       const ACCENT_PRESETS = [
@@ -948,6 +951,7 @@
         setScanMode(scanMode);
         updateApiStatusBadge();
         updateHeaderStreak();
+        renderGlobalAnnouncement();
         renderSettings();
         switchTab(activeTab);
       }
@@ -1096,6 +1100,52 @@
         } else {
           pillEl.className = 'px-2.5 py-1 rounded-full bg-slate-100 hover:bg-slate-200 border border-slate-200/80 text-slate-500 text-xs font-bold flex items-center gap-1 transition-all tabular-nums';
         }
+      }
+
+      function renderGlobalAnnouncement() {
+        const banner = document.getElementById('globalAnnouncementBanner');
+        const txtEl = document.getElementById('globalAnnouncementText');
+        if (!banner || !txtEl) return;
+        const msg = (CLOUD_ENABLED ? globalAnnouncementText : (db.sharedApi?.announcement || '')).trim();
+        let dismissed = '';
+        try { dismissed = localStorage.getItem(DISMISSED_ANN_KEY) || ''; } catch (e) {}
+        if (msg && dismissed !== msg) {
+          txtEl.textContent = msg;
+          banner.classList.remove('hidden');
+        } else {
+          banner.classList.add('hidden');
+        }
+      }
+
+      function getDailyScanLimit() {
+        return Math.max(0, Number(CLOUD_ENABLED ? globalDailyScanLimit : (db.sharedApi?.dailyScanLimit || 0)) || 0);
+      }
+
+      function getTodayScanCount(dataObj) {
+        const d = dataObj || getUserData();
+        return Number((d.scanUsage || {})[getTodayKey()]) || 0;
+      }
+
+      function recordMealScanUsage() {
+        const d = getUserData();
+        if (!d.scanUsage || typeof d.scanUsage !== 'object') d.scanUsage = {};
+        const today = getTodayKey();
+        d.scanUsage[today] = (Number(d.scanUsage[today]) || 0) + 1;
+        saveDB();
+      }
+
+      function formatRelativeTime(isoStr) {
+        if (!isoStr) return 'Never';
+        const diffMs = Date.now() - new Date(isoStr).getTime();
+        if (!Number.isFinite(diffMs) || diffMs < 0) return 'Just now';
+        const mins = Math.floor(diffMs / 60000);
+        if (mins < 2) return 'Just now';
+        if (mins < 60) return `${mins}m ago`;
+        const hrs = Math.floor(mins / 60);
+        if (hrs < 24) return `${hrs}h ago`;
+        const days = Math.floor(hrs / 24);
+        if (days < 30) return `${days}d ago`;
+        return new Date(isoStr).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
       }
 
       // ==================== TODAY DASHBOARD ====================
@@ -1994,6 +2044,14 @@
           return;
         }
 
+        const scanLimit = getDailyScanLimit();
+        if (!isAdminSession() && scanLimit > 0 && getTodayScanCount() >= scanLimit) {
+          errBox.textContent = `Daily scan limit reached (${scanLimit}/${scanLimit}). Try again tomorrow or log manually.`;
+          errBox.classList.remove('hidden');
+          showToast(`Daily scan limit reached (${scanLimit}/${scanLimit})`, 'error');
+          return;
+        }
+
         const apiKey = (db.sharedApi?.apiKey || '').trim();
         const model = db.sharedApi?.model || 'gemini-3.8-flash';
 
@@ -2026,6 +2084,7 @@
             const parsed = data.meal;
             if (!parsed) throw new Error('Empty response from analysis server.');
             parsed.image = isTextOnly ? undefined : currentImageDataUrl;
+            recordMealScanUsage();
             displayScanResult(parsed, 'NutriLens');
             showToast('Meal analyzed successfully!');
           } catch (err) {
@@ -2762,6 +2821,10 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
         const modSel = document.getElementById('modelSelect');
         if (apiInp) apiInp.value = db.sharedApi?.apiKey || '';
         if (modSel) modSel.value = db.sharedApi?.model || 'gemini-3.8-flash';
+        const annInp = document.getElementById('adminAnnouncementInput');
+        const limSel = document.getElementById('adminScanLimitSelect');
+        if (annInp) annInp.value = CLOUD_ENABLED ? globalAnnouncementText : (db.sharedApi?.announcement || '');
+        if (limSel) limSel.value = String(getDailyScanLimit());
         renderColorPicker();
         if (CLOUD_ENABLED && cloudToken) {
           try {
@@ -2774,29 +2837,53 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
         document.getElementById('adminSlotCounter').textContent = `${usersArr.length} / ${MAX_USERS} Users`;
         document.getElementById('createUserBtn').disabled = usersArr.length >= MAX_USERS;
 
+        const todayKey = getTodayKey();
+        const weekAgoKey = shiftDate(todayKey, -6);
         const list = document.getElementById('adminUsersList');
         list.innerHTML = usersArr.map(u => {
+          const isSusp = !!u.suspended;
           const logCount = CLOUD_ENABLED ? (u.log_count || 0) : (u.data?.logs || []).length;
           const calTarget = CLOUD_ENABLED ? (u.calorie_target || 2000) : (u.data?.settings?.calorieTarget || 2000);
+          const loggedDays = CLOUD_ENABLED
+            ? (u.logged_days ?? 0)
+            : new Set((u.data?.logs || []).map(l => l.date)).size;
+          const scansToday = CLOUD_ENABLED
+            ? (u.scans_today ?? 0)
+            : (Number((u.data?.scanUsage || {})[todayKey]) || 0);
+          const scansWeek = CLOUD_ENABLED
+            ? (u.scans_week ?? 0)
+            : Object.entries(u.data?.scanUsage || {}).reduce((s, [k, v]) => k >= weekAgoKey ? s + (Number(v) || 0) : s, 0);
+          const activeSessions = CLOUD_ENABLED ? (u.active_sessions ?? null) : null;
+          const lastActive = formatRelativeTime(u.updated_at || u.created_at);
           const initial = (u.name || 'U').trim().charAt(0).toUpperCase();
           return `
-            <div class="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div class="flex items-center gap-3 min-w-0">
-                <div class="w-10 h-10 rounded-xl text-white font-extrabold text-sm flex items-center justify-center shrink-0" style="background:${escapeHtml(u.color || '#059669')}">
-                  ${escapeHtml(initial)}
-                </div>
-                <div class="min-w-0">
-                  <div class="flex items-center gap-1.5">
-                    <span class="text-sm font-bold text-slate-900 truncate">${escapeHtml(u.name)}</span>
-                    ${u.role === 'admin' ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">ADMIN</span>' : ''}
+            <div class="rounded-2xl border ${isSusp ? 'border-rose-200 bg-rose-50/40' : 'border-slate-200 bg-slate-50/70'} p-3.5 space-y-2.5">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div class="flex items-center gap-3 min-w-0">
+                  <div class="w-10 h-10 rounded-xl text-white font-extrabold text-sm flex items-center justify-center shrink-0 ${isSusp ? 'opacity-60' : ''}" style="background:${escapeHtml(u.color || '#059669')}">
+                    ${escapeHtml(initial)}
                   </div>
-                  <div class="text-xs text-slate-500">${calTarget} kcal target • ${logCount} logged meals</div>
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <span class="text-sm font-bold text-slate-900 truncate">${escapeHtml(u.name)}</span>
+                      ${u.role === 'admin' ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">ADMIN</span>' : ''}
+                      ${isSusp ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">SUSPENDED</span>' : ''}
+                    </div>
+                    <div class="text-xs text-slate-500">${calTarget} kcal target • ${logCount} meals • ${loggedDays} active days</div>
+                  </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+                  ${u.id !== loggedInUserId ? `<button data-admin-inspect="${u.id}" class="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold">Open</button>` : ''}
+                  <button data-admin-edit="${u.id}" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-semibold">Edit</button>
+                  ${u.role !== 'admin' ? `<button data-admin-signout="${u.id}" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-amber-50 hover:text-amber-700 text-slate-700 text-xs font-semibold" title="Revoke active login sessions">Sign Out</button>` : ''}
+                  ${u.role !== 'admin' ? `<button data-admin-suspend="${u.id}" data-suspended="${isSusp ? '1' : '0'}" class="px-2.5 py-1.5 rounded-lg ${isSusp ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800' : 'bg-amber-50 hover:bg-amber-100 text-amber-800'} text-xs font-semibold">${isSusp ? 'Unsuspend' : 'Suspend'}</button>` : ''}
+                  ${u.role !== 'admin' ? `<button data-admin-del="${u.id}" class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold">Delete</button>` : ''}
                 </div>
               </div>
-              <div class="flex flex-wrap items-center gap-1.5 shrink-0">
-                ${u.id !== loggedInUserId ? `<button data-admin-inspect="${u.id}" class="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold">Open Profile</button>` : ''}
-                <button data-admin-edit="${u.id}" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-semibold">Edit / Pass</button>
-                ${u.role !== 'admin' ? `<button data-admin-del="${u.id}" class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold">Delete</button>` : ''}
+              <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500 pt-1.5 border-t border-slate-200/70">
+                <span>Active: <strong class="text-slate-700">${escapeHtml(lastActive)}</strong></span>
+                <span>Scans: <strong class="text-slate-700">${scansToday} today</strong> (${scansWeek}/7d)</span>
+                ${activeSessions !== null ? `<span>Sessions: <strong class="text-slate-700">${activeSessions}</strong></span>` : ''}
               </div>
             </div>
           `;
@@ -2842,6 +2929,44 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
             pendingDeleteUserId = u.id;
             document.getElementById('deleteUserTargetName').textContent = u.name;
             document.getElementById('confirmDeleteModal').classList.remove('hidden');
+          });
+        });
+
+        list.querySelectorAll('[data-admin-suspend]').forEach(btn => {
+          btn.addEventListener('click', async () => {
+            const targetId = btn.dataset.adminSuspend;
+            const nextState = btn.dataset.suspended !== '1';
+            if (CLOUD_ENABLED && cloudToken) {
+              try {
+                await sbRpc('nl_admin_set_suspended', { p_token: cloudToken, p_target_id: targetId, p_suspended: nextState });
+              } catch (err) {
+                showToast(`Run admin_controls_upgrade.sql in Supabase first (${err.message})`, 'error');
+                return;
+              }
+            } else {
+              const u = db.users.find(x => x.id === targetId);
+              if (u) u.suspended = nextState;
+              saveDB();
+            }
+            showToast(nextState ? 'User suspended & signed out' : 'User unsuspended');
+            renderAdminPanel();
+          });
+        });
+
+        list.querySelectorAll('[data-admin-signout]').forEach(btn => {
+          btn.addEventListener('click', async () => {
+            const targetId = btn.dataset.adminSignout;
+            if (CLOUD_ENABLED && cloudToken) {
+              try {
+                await sbRpc('nl_admin_force_logout', { p_token: cloudToken, p_target_id: targetId });
+                showToast('User signed out from all devices');
+                renderAdminPanel();
+              } catch (err) {
+                showToast(`Run admin_controls_upgrade.sql in Supabase first (${err.message})`, 'error');
+              }
+            } else {
+              showToast('Force sign-out applies to Supabase cloud sessions', 'info');
+            }
           });
         });
       }
@@ -3219,6 +3344,8 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
             cloudViewUser = res.user;
             cloudUserData = { ...createFreshUserData(), ...(res.data || {}) };
             if (res.gemini_model) db.sharedApi.model = res.gemini_model;
+              if (typeof res.announcement === 'string') globalAnnouncementText = res.announcement;
+              if (res.daily_scan_limit !== undefined) globalDailyScanLimit = Number(res.daily_scan_limit) || 0;
             const stay = document.getElementById('staySignedInCheck').checked;
             try {
               if (stay) localStorage.setItem(SESSION_TOKEN_KEY, cloudToken);
@@ -3825,6 +3952,46 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
         }
         showToast(`Model set to ${db.sharedApi.model}`);
       });
+      document.getElementById('dismissAnnouncementBtn')?.addEventListener('click', () => {
+        const msg = (CLOUD_ENABLED ? globalAnnouncementText : (db.sharedApi?.announcement || '')).trim();
+        try { if (msg) localStorage.setItem(DISMISSED_ANN_KEY, msg); } catch (e) {}
+        document.getElementById('globalAnnouncementBanner')?.classList.add('hidden');
+      });
+
+      async function saveAdminControls(annVal, limVal) {
+        const cleanAnn = String(annVal || '').trim().slice(0, 240);
+        const cleanLim = Math.max(0, Math.min(100, Number(limVal) || 0));
+        if (CLOUD_ENABLED && cloudToken) {
+          try {
+            await sbRpc('nl_admin_set_controls', { p_token: cloudToken, p_announcement: cleanAnn, p_daily_scan_limit: cleanLim });
+            globalAnnouncementText = cleanAnn;
+            globalDailyScanLimit = cleanLim;
+          } catch (err) {
+            showToast(`Run admin_controls_upgrade.sql in Supabase first (${err.message})`, 'error');
+            return;
+          }
+        } else {
+          db.sharedApi.announcement = cleanAnn;
+          db.sharedApi.dailyScanLimit = cleanLim;
+          saveDB();
+        }
+        try { localStorage.removeItem(DISMISSED_ANN_KEY); } catch (e) {}
+        renderGlobalAnnouncement();
+        showToast('Admin controls saved!');
+      }
+
+      document.getElementById('saveAdminControlsBtn')?.addEventListener('click', () => {
+        saveAdminControls(
+          document.getElementById('adminAnnouncementInput')?.value || '',
+          document.getElementById('adminScanLimitSelect')?.value || 0
+        );
+      });
+      document.getElementById('adminClearAnnBtn')?.addEventListener('click', () => {
+        const inp = document.getElementById('adminAnnouncementInput');
+        if (inp) inp.value = '';
+        saveAdminControls('', document.getElementById('adminScanLimitSelect')?.value || 0);
+      });
+
       document.getElementById('clearApiBtn').addEventListener('click', () => {
         if (!isAdminSession()) return;
         db.sharedApi.apiKey = '';
@@ -4241,6 +4408,8 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
               cloudViewUser = res.view_user;
               cloudUserData = { ...createFreshUserData(), ...(res.data || {}) };
               if (res.gemini_model) db.sharedApi.model = res.gemini_model;
+              if (typeof res.announcement === 'string') globalAnnouncementText = res.announcement;
+              if (res.daily_scan_limit !== undefined) globalDailyScanLimit = Number(res.daily_scan_limit) || 0;
               loggedInUserId = res.auth_user.id;
               viewingUserId = res.view_user.id;
               mountActiveUser();
