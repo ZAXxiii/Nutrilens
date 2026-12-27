@@ -506,7 +506,8 @@
             targetDate: shiftDate(getTodayKey(), 84),
             activity: 1.55,
             goal: 'maintain',
-            macroPreset: 'balanced'
+            macroPreset: 'balanced',
+            proteinPerKg: 'auto'
           },
           ui: {
             activeTab: 'today',
@@ -519,6 +520,18 @@
           waterByDate: {},
           library: JSON.parse(JSON.stringify(DEFAULT_LIBRARY)),
           planner: buildDefaultPlanner(),
+          habits: {
+            sleepTarget: 8,
+            stepsTarget: 8000,
+            items: [
+              { id: 'hab_creatine', name: 'Creatine (5g)', category: 'Supplement' },
+              { id: 'hab_whey', name: 'Protein Shake / Whey', category: 'Supplement' },
+              { id: 'hab_multi', name: 'Multivitamin', category: 'Supplement' },
+              { id: 'hab_caffeine', name: 'No Caffeine After 4 PM', category: 'Lifestyle' },
+              { id: 'hab_walk', name: '10 Min Walk / Stretch', category: 'Movement' }
+            ],
+            byDate: {}
+          },
           groceryChecked: {},
           customGrocery: []
         };
@@ -754,7 +767,7 @@
       }
 
       function switchTab(tab) {
-        if (tab === 'admin' && !isAdminSession()) tab = 'today';
+        if (tab === 'grocery' || (tab === 'admin' && !isAdminSession())) tab = 'today';
         if (tab !== 'scan') stopBarcodeScanner();
         activeTab = tab;
         const data = getUserData();
@@ -762,7 +775,7 @@
         data.ui.activeTab = tab;
         saveDB();
 
-        ['today', 'scan', 'insights', 'planner', 'grocery', 'settings', 'account', 'admin'].forEach(t => {
+        ['today', 'scan', 'insights', 'planner', 'habits', 'settings', 'account', 'admin'].forEach(t => {
           const sec = document.getElementById(`view-${t}`);
           if (sec) sec.classList.toggle('hidden', t !== tab);
         });
@@ -778,7 +791,7 @@
         if (tab === 'today') renderToday();
         if (tab === 'insights') renderInsights();
         if (tab === 'planner') renderPlanner();
-        if (tab === 'grocery') renderGrocery();
+        if (tab === 'habits') renderHabits();
         if (tab === 'settings') renderSettings();
         if (tab === 'account') renderAccount();
         if (tab === 'admin') renderAdminPanel();
@@ -2074,88 +2087,227 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
         return true;
       }
 
-      // ==================== GROCERY LIST ====================
-      function getCompiledGroceryItems() {
-        const data = getUserData();
-        const map = new Map();
-        DAYS.forEach(d => {
-          const dp = data.planner[d] || {};
-          SLOTS.forEach(s => {
-            const m = dp[s.key];
-            if (!m || !Array.isArray(m.ingredients)) return;
-            m.ingredients.forEach(([name, qty, cat]) => {
-              const key = `${cat}::${name.toLowerCase().trim()}`;
-              if (!map.has(key)) {
-                map.set(key, { key, name, qty, count: 1, category: cat || 'Pantry & Spices', checked: !!data.groceryChecked[key], custom: false });
-              } else {
-                map.get(key).count += 1;
-              }
-            });
-          });
-        });
-        (data.customGrocery || []).forEach(c => {
-          map.set(c.id, { key: c.id, name: c.name, qty: '', count: 1, category: c.category || 'Produce', checked: !!c.checked, custom: true });
-        });
-        return Array.from(map.values());
+
+      // ==================== HABITS & HYDRATION ====================
+      function ensureHabitsData(data) {
+        if (!data.habits || typeof data.habits !== 'object') {
+          data.habits = {
+            sleepTarget: 8,
+            stepsTarget: 8000,
+            items: [
+              { id: 'hab_creatine', name: 'Creatine (5g)', category: 'Supplement' },
+              { id: 'hab_whey', name: 'Protein Shake / Whey', category: 'Supplement' },
+              { id: 'hab_multi', name: 'Multivitamin', category: 'Supplement' },
+              { id: 'hab_caffeine', name: 'No Caffeine After 4 PM', category: 'Lifestyle' },
+              { id: 'hab_walk', name: '10 Min Walk / Stretch', category: 'Movement' }
+            ],
+            byDate: {}
+          };
+        }
+        if (!Array.isArray(data.habits.items)) data.habits.items = [];
+        if (!data.habits.byDate || typeof data.habits.byDate !== 'object') data.habits.byDate = {};
+        if (!Number(data.habits.sleepTarget)) data.habits.sleepTarget = 8;
+        if (!Number(data.habits.stepsTarget)) data.habits.stepsTarget = 8000;
+        return data.habits;
       }
 
-      function renderGrocery() {
+      function getHabitDayEntry(data, dateKey) {
+        const h = ensureHabitsData(data);
+        if (!h.byDate[dateKey] || typeof h.byDate[dateKey] !== 'object') {
+          h.byDate[dateKey] = { sleep: 0, steps: 0, checked: {} };
+        }
+        if (!h.byDate[dateKey].checked || typeof h.byDate[dateKey].checked !== 'object') {
+          h.byDate[dateKey].checked = {};
+        }
+        return h.byDate[dateKey];
+      }
+
+      function computeHabitStreak(predicateFn, anchorDateKey) {
+        let streak = 0;
+        let cursor = anchorDateKey;
+        // If anchor day isn't completed yet, start checking from yesterday so active streaks stay visible mid-day
+        if (!predicateFn(cursor)) {
+          cursor = shiftDate(cursor, -1);
+        }
+        for (let i = 0; i < 365; i++) {
+          if (predicateFn(cursor)) {
+            streak += 1;
+            cursor = shiftDate(cursor, -1);
+          } else {
+            break;
+          }
+        }
+        return streak;
+      }
+
+      function getHabitDayCompletion(data, dateKey) {
+        const h = ensureHabitsData(data);
+        const day = h.byDate[dateKey] || { sleep: 0, steps: 0, checked: {} };
+        const wTarget = Math.max(1, Number(data.settings.waterTarget) || 8);
+        const wCount = Number((data.waterByDate || {})[dateKey]) || 0;
+        let total = 3 + h.items.length; // Water + Sleep + Steps + checklist items
+        let done = 0;
+        if (wCount >= wTarget) done += 1;
+        if ((Number(day.sleep) || 0) >= h.sleepTarget) done += 1;
+        if ((Number(day.steps) || 0) >= h.stepsTarget) done += 1;
+        h.items.forEach(item => {
+          if (day.checked && day.checked[item.id]) done += 1;
+        });
+        return { done, total, pct: total ? Math.round((done / total) * 100) : 0 };
+      }
+
+      function renderHabits() {
         const data = getUserData();
-        const items = getCompiledGroceryItems();
-        const checkedCount = items.filter(i => i.checked).length;
-        const pct = items.length ? Math.round((checkedCount / items.length) * 100) : 0;
-        document.getElementById('groceryProgressText').textContent = `${checkedCount} of ${items.length} items checked (${pct}%)`;
-        document.getElementById('groceryProgressBar').style.width = `${pct}%`;
+        const h = ensureHabitsData(data);
+        const day = getHabitDayEntry(data, selectedDate);
+        const todayKey = getTodayKey();
 
-        const cats = ['Produce', 'Dairy & Protein', 'Grains & Pulses', 'Pantry & Spices'];
-        const grid = document.getElementById('groceryCategoriesGrid');
-        grid.innerHTML = cats.map(cat => {
-          const catItems = items.filter(i => i.category === cat);
-          return `
-            <div class="card p-5 space-y-3">
-              <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
-                <h3 class="text-sm font-extrabold text-slate-900">${cat}</h3>
-                <span class="text-xs font-semibold text-slate-500">${catItems.length} items</span>
-              </div>
-              <div class="space-y-2">
-                ${catItems.length ? catItems.map(it => `
-                  <label class="flex items-center justify-between gap-2 text-sm cursor-pointer select-none py-1">
-                    <span class="flex items-center gap-2.5 min-w-0">
-                      <input type="checkbox" data-groc-key="${escapeHtml(it.key)}" data-groc-custom="${it.custom}" ${it.checked ? 'checked' : ''} class="w-4 h-4 accent-emerald-600 rounded shrink-0" />
-                      <span class="truncate ${it.checked ? 'line-through text-slate-400' : 'text-slate-800 font-medium'}">${escapeHtml(it.name)}</span>
-                    </span>
-                    <span class="flex items-center gap-1.5 shrink-0">
-                      <span class="text-[11px] font-semibold text-slate-400">${it.count > 1 ? `×${it.count} meals` : escapeHtml(it.qty)}</span>
-                      ${it.custom ? `<button type="button" data-groc-del="${escapeHtml(it.key)}" class="text-slate-400 hover:text-rose-600"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>` : ''}
-                    </span>
-                  </label>
-                `).join('') : '<div class="text-xs text-slate-400 py-2">No items in this category yet.</div>'}
-              </div>
-            </div>
-          `;
-        }).join('');
+        // Date label
+        const dateEl = document.getElementById('habitsDateLabel');
+        if (selectedDate === todayKey) {
+          dateEl.textContent = 'Today';
+        } else if (selectedDate === shiftDate(todayKey, -1)) {
+          dateEl.textContent = 'Yesterday';
+        } else {
+          const dt = new Date(selectedDate + 'T12:00:00');
+          dateEl.textContent = dt.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+        }
 
-        grid.querySelectorAll('[data-groc-key]').forEach(cb => {
-          cb.addEventListener('change', () => {
-            const key = cb.dataset.grocKey;
-            if (cb.dataset.grocCustom === 'true') {
-              const found = data.customGrocery.find(c => c.id === key);
-              if (found) found.checked = cb.checked;
-            } else {
-              data.groceryChecked[key] = cb.checked;
-            }
+        // Daily completion pill
+        const comp = getHabitDayCompletion(data, selectedDate);
+        document.getElementById('habitsScorePill').textContent = `${comp.done}/${comp.total} done (${comp.pct}%)`;
+
+        // 1. Hydration (synced with waterByDate & settings.waterTarget)
+        const wTarget = Math.max(4, Math.min(16, Number(data.settings.waterTarget) || 8));
+        const wCount = Number((data.waterByDate || {})[selectedDate]) || 0;
+        const wLiters = ((wCount * 250) / 1000).toFixed(2).replace(/\.00$/, '.0');
+        const wGoalLiters = ((wTarget * 250) / 1000).toFixed(2).replace(/\.00$/, '.0');
+        const wPct = Math.min(100, Math.round((wCount / wTarget) * 100));
+        const wStreak = computeHabitStreak(d => (Number((data.waterByDate || {})[d]) || 0) >= wTarget, selectedDate);
+
+        document.getElementById('habitsWaterSummary').textContent = `${wCount} of ${wTarget} glasses (${wLiters}L / ${wGoalLiters}L)`;
+        document.getElementById('habitsWaterGoalVal').textContent = `${wTarget} gl`;
+        document.getElementById('habitsWaterBar').style.width = `${wPct}%`;
+        document.getElementById('habitsWaterStreak').textContent = wStreak > 0 ? `🔥 ${wStreak}d streak` : '0d streak';
+
+        const wGrid = document.getElementById('habitsWaterGrid');
+        wGrid.innerHTML = '';
+        for (let i = 0; i < wTarget; i++) {
+          const filled = i < wCount;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `w-8 h-8 rounded-lg border text-xs font-bold transition-all flex items-center justify-center ${
+            filled ? 'bg-sky-500 border-sky-600 text-white shadow-sm' : 'bg-slate-50 border-slate-200 text-slate-400 hover:border-sky-300'
+          }`;
+          btn.title = `Set water to ${i + 1} glasses`;
+          btn.innerHTML = '<i data-lucide="droplet" class="w-3.5 h-3.5"></i>';
+          btn.addEventListener('click', () => {
+            if (!data.waterByDate) data.waterByDate = {};
+            data.waterByDate[selectedDate] = (i + 1 === wCount) ? i : i + 1;
             saveDB();
-            renderGrocery();
+            renderHabits();
+          });
+          wGrid.appendChild(btn);
+        }
+
+        // 2. Sleep
+        const sleepVal = Number(day.sleep) || 0;
+        const sleepPct = Math.min(100, Math.round((sleepVal / h.sleepTarget) * 100));
+        const sleepStreak = computeHabitStreak(d => (Number((h.byDate[d] || {}).sleep) || 0) >= h.sleepTarget, selectedDate);
+        document.getElementById('habitsSleepSummary').textContent = `${sleepVal}h of ${h.sleepTarget}h goal`;
+        document.getElementById('habitsSleepGoalInput').value = h.sleepTarget;
+        document.getElementById('habitsSleepInput').value = sleepVal || '';
+        document.getElementById('habitsSleepBar').style.width = `${sleepPct}%`;
+        document.getElementById('habitsSleepStreak').textContent = sleepStreak > 0 ? `🔥 ${sleepStreak}d streak` : '0d streak';
+
+        // 3. Steps
+        const stepsVal = Number(day.steps) || 0;
+        const stepsPct = Math.min(100, Math.round((stepsVal / h.stepsTarget) * 100));
+        const stepsStreak = computeHabitStreak(d => (Number((h.byDate[d] || {}).steps) || 0) >= h.stepsTarget, selectedDate);
+        document.getElementById('habitsStepsSummary').textContent = `${stepsVal.toLocaleString()} of ${h.stepsTarget.toLocaleString()} steps`;
+        document.getElementById('habitsStepsGoalInput').value = h.stepsTarget;
+        document.getElementById('habitsStepsInput').value = stepsVal || '';
+        document.getElementById('habitsStepsBar').style.width = `${stepsPct}%`;
+        document.getElementById('habitsStepsStreak').textContent = stepsStreak > 0 ? `🔥 ${stepsStreak}d streak` : '0d streak';
+
+        // 4. Supplements & Daily Habits Checklist
+        const checkedItems = h.items.filter(it => !!(day.checked && day.checked[it.id])).length;
+        document.getElementById('habitsChecklistSummary').textContent = `${checkedItems} of ${h.items.length} checked`;
+        const listEl = document.getElementById('habitsChecklistContainer');
+        if (!h.items.length) {
+          listEl.innerHTML = '<div class="text-xs text-slate-400 py-3 text-center">No habits added yet. Add your first supplement or daily routine below.</div>';
+        } else {
+          listEl.innerHTML = h.items.map(it => {
+            const isChecked = !!(day.checked && day.checked[it.id]);
+            const streak = computeHabitStreak(d => !!((h.byDate[d] || {}).checked || {})[it.id], selectedDate);
+            return `
+              <div class="flex items-center justify-between gap-2 p-3 rounded-xl border ${isChecked ? 'border-emerald-200 bg-emerald-50/50' : 'border-slate-200/80 bg-white'} transition-all">
+                <label class="flex items-center gap-3 min-w-0 flex-1 cursor-pointer select-none">
+                  <input type="checkbox" data-habit-toggle="${escapeHtml(it.id)}" ${isChecked ? 'checked' : ''} class="w-4 h-4 accent-emerald-600 rounded shrink-0" />
+                  <span class="min-w-0">
+                    <span class="block text-sm font-bold truncate ${isChecked ? 'line-through text-slate-400' : 'text-slate-800'}">${escapeHtml(it.name)}</span>
+                    <span class="inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 mt-0.5">${escapeHtml(it.category || 'Habit')}</span>
+                  </span>
+                </label>
+                <div class="flex items-center gap-2 shrink-0">
+                  <span class="text-[11px] font-bold px-2 py-0.5 rounded-full ${streak > 0 ? 'bg-amber-50 text-amber-700 border border-amber-200' : 'bg-slate-100 text-slate-400'}">${streak > 0 ? `🔥 ${streak}d` : '0d'}</span>
+                  <button type="button" data-habit-del="${escapeHtml(it.id)}" class="w-7 h-7 rounded-lg hover:bg-rose-50 text-slate-400 hover:text-rose-600 flex items-center justify-center" title="Remove habit">
+                    <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                  </button>
+                </div>
+              </div>
+            `;
+          }).join('');
+
+          listEl.querySelectorAll('[data-habit-toggle]').forEach(cb => {
+            cb.addEventListener('change', () => {
+              const id = cb.dataset.habitToggle;
+              day.checked[id] = cb.checked;
+              saveDB();
+              renderHabits();
+            });
+          });
+          listEl.querySelectorAll('[data-habit-del]').forEach(btn => {
+            btn.addEventListener('click', () => {
+              const id = btn.dataset.habitDel;
+              h.items = h.items.filter(it => it.id !== id);
+              saveDB();
+              renderHabits();
+              showToast('Habit removed');
+            });
+          });
+        }
+
+        // 5. 7-Day Consistency Strip
+        const strip = document.getElementById('habitsWeekStrip');
+        const stripHtml = [];
+        for (let offset = -6; offset <= 0; offset++) {
+          const dk = shiftDate(selectedDate, offset);
+          const c = getHabitDayCompletion(data, dk);
+          const dt = new Date(dk + 'T12:00:00');
+          const dayShort = dt.toLocaleDateString(undefined, { weekday: 'short' });
+          const dayNum = dt.getDate();
+          const isSel = dk === selectedDate;
+          const barColor = c.pct >= 80 ? 'bg-emerald-500' : c.pct >= 40 ? 'bg-amber-400' : 'bg-slate-200';
+          stripHtml.push(`
+            <button type="button" data-habit-day="${dk}" class="p-2 rounded-xl border text-center transition-all ${isSel ? 'border-emerald-500 bg-emerald-50/60' : 'border-slate-200/80 hover:border-slate-300'}">
+              <div class="text-[10px] font-bold text-slate-400 uppercase">${dayShort}</div>
+              <div class="text-xs font-extrabold text-slate-800 mt-0.5">${dayNum}</div>
+              <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden mt-2">
+                <div class="h-full ${barColor} rounded-full" style="width:${c.pct}%"></div>
+              </div>
+              <div class="text-[10px] font-bold text-slate-500 mt-1 tabular-nums">${c.pct}%</div>
+            </button>
+          `);
+        }
+        strip.innerHTML = stripHtml.join('');
+        strip.querySelectorAll('[data-habit-day]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            selectedDate = btn.dataset.habitDay;
+            renderHabits();
           });
         });
-        grid.querySelectorAll('[data-groc-del]').forEach(btn => {
-          btn.addEventListener('click', e => {
-            e.preventDefault();
-            data.customGrocery = data.customGrocery.filter(c => c.id !== btn.dataset.grocDel);
-            saveDB();
-            renderGrocery();
-          });
-        });
+
         if (window.lucide) lucide.createIcons();
       }
 
@@ -2184,6 +2336,49 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
         applyTheme(document.documentElement.classList.contains('dark') ? 'dark' : 'light', false);
       }
 
+      function computeBodyweightMacros(calories, settings) {
+        const weight = Math.max(30, Number(settings.weight) || 70);
+        const targetW = Number(settings.targetWeight) || weight;
+        const goal = settings.goal || 'maintain';
+        const preset = settings.macroPreset || 'balanced';
+        // Safeguard when cutting from a higher bodyweight: average current & target weight
+        const refWeight = (goal === 'lose' && targetW > 30 && targetW < weight)
+          ? (weight + targetW) / 2
+          : weight;
+
+        let gPerKg;
+        const customVal = Number(settings.proteinPerKg);
+        if (settings.proteinPerKg && settings.proteinPerKg !== 'auto' && customVal >= 0.8 && customVal <= 2.6) {
+          gPerKg = customVal;
+        } else if (preset === 'high-protein') {
+          gPerKg = goal === 'lose' ? 2.2 : 2.0;
+        } else if (preset === 'low-carb') {
+          gPerKg = 2.0;
+        } else {
+          gPerKg = goal === 'maintain' ? 1.4 : 1.6;
+        }
+
+        const proteinTarget = Math.max(30, Math.min(Math.round(refWeight * gPerKg), Math.round((calories * 0.40) / 4)));
+        const proteinCals = proteinTarget * 4;
+
+        const fatPct = preset === 'low-carb' ? 0.40 : 0.27;
+        const minFat = Math.round(refWeight * 0.8);
+        const maxFat = Math.max(minFat, Math.round(((calories - proteinCals) * 0.65) / 9));
+        const fatTarget = Math.max(minFat, Math.min(maxFat, Math.round((calories * fatPct) / 9)));
+        const fatCals = fatTarget * 9;
+
+        const carbsTarget = Math.max(40, Math.round((calories - proteinCals - fatCals) / 4));
+        return { proteinTarget, carbsTarget, fatTarget, gPerKg: +(proteinTarget / weight).toFixed(1) };
+      }
+
+      function updateProteinPerKgBadge(proGrams, weightKg) {
+        const badge = document.getElementById('targetProPerKgBadge');
+        if (!badge) return;
+        const w = Number(weightKg) || 0;
+        const p = Number(proGrams) || 0;
+        badge.textContent = (w > 0 && p > 0) ? `• ${(p / w).toFixed(1)} g/kg` : '';
+      }
+
       function renderSettings() {
         const data = getUserData();
         const s = data.settings;
@@ -2194,11 +2389,13 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
         document.getElementById('calcWeight').value = s.weight || 70;
         document.getElementById('calcActivity').value = String(s.activity || 1.55);
         document.getElementById('calcGoal').value = s.goal || 'maintain';
+        document.getElementById('calcProteinPerKg').value = s.proteinPerKg ? String(s.proteinPerKg) : 'auto';
         document.getElementById('targetCalInput').value = s.calorieTarget || 2000;
         document.getElementById('targetProInput').value = s.proteinTarget || 130;
         document.getElementById('targetCarbInput').value = s.carbsTarget || 220;
         document.getElementById('targetFatInput').value = s.fatTarget || 65;
         document.getElementById('targetWaterInput').value = s.waterTarget || 8;
+        updateProteinPerKgBadge(s.proteinTarget || 130, s.weight || 70);
         document.querySelectorAll('.preset-btn').forEach(btn => {
           const active = btn.dataset.preset === (s.macroPreset || 'balanced');
           btn.className = active
@@ -3097,47 +3294,107 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
         });
       });
 
-      // Grocery events
-      document.getElementById('addGroceryForm').addEventListener('submit', e => {
-        e.preventDefault();
-        const name = document.getElementById('customGroceryName').value.trim();
-        if (!name) return;
-        getUserData().customGrocery.push({
-          id: uid('groc'),
-          name,
-          category: document.getElementById('customGroceryCat').value,
-          checked: false
-        });
-        document.getElementById('customGroceryName').value = '';
-        saveDB();
-        renderGrocery();
-        showToast('Added to grocery list');
+
+      // Habits & Hydration events
+      document.getElementById('habitsPrevDateBtn').addEventListener('click', () => {
+        selectedDate = shiftDate(selectedDate, -1);
+        renderHabits();
       });
-      document.getElementById('clearCheckedGroceryBtn').addEventListener('click', () => {
+      document.getElementById('habitsNextDateBtn').addEventListener('click', () => {
+        selectedDate = shiftDate(selectedDate, 1);
+        renderHabits();
+      });
+      function adjustHabitsWater(delta) {
         const data = getUserData();
-        data.groceryChecked = {};
-        data.customGrocery = data.customGrocery.filter(c => !c.checked);
+        if (!data.waterByDate) data.waterByDate = {};
+        data.waterByDate[selectedDate] = Math.max(0, Math.min(20, (data.waterByDate[selectedDate] || 0) + delta));
         saveDB();
-        renderGrocery();
-        showToast('Cleared checked items');
+        renderHabits();
+      }
+      document.getElementById('habitsWaterMinusBtn').addEventListener('click', () => adjustHabitsWater(-1));
+      document.getElementById('habitsWaterPlus1Btn').addEventListener('click', () => adjustHabitsWater(1));
+      document.getElementById('habitsWaterPlus2Btn').addEventListener('click', () => adjustHabitsWater(2));
+      document.getElementById('habitsWaterPlus4Btn').addEventListener('click', () => adjustHabitsWater(4));
+      document.getElementById('habitsWaterGoalMinus').addEventListener('click', () => {
+        const data = getUserData();
+        data.settings.waterTarget = Math.max(4, (Number(data.settings.waterTarget) || 8) - 1);
+        saveDB();
+        renderHabits();
       });
-      document.getElementById('copyGroceryBtn').addEventListener('click', () => {
-        const items = getCompiledGroceryItems().filter(i => !i.checked);
-        const text = items.map(i => `- [ ] ${i.name}${i.count > 1 ? ` (×${i.count} meals)` : ''}`).join('\n') || 'Grocery list is empty.';
-        const fallback = () => {
-          const ta = document.createElement('textarea');
-          ta.value = text;
-          document.body.appendChild(ta);
-          ta.select();
-          try { document.execCommand('copy'); } catch (e) {}
-          ta.remove();
-          showToast('Grocery list copied to clipboard');
-        };
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(text).then(() => showToast('Grocery list copied to clipboard')).catch(fallback);
-        } else {
-          fallback();
-        }
+      document.getElementById('habitsWaterGoalPlus').addEventListener('click', () => {
+        const data = getUserData();
+        data.settings.waterTarget = Math.min(16, (Number(data.settings.waterTarget) || 8) + 1);
+        saveDB();
+        renderHabits();
+      });
+
+      function setHabitsSleep(val) {
+        const data = getUserData();
+        const day = getHabitDayEntry(data, selectedDate);
+        day.sleep = Math.max(0, Math.min(18, Math.round(val * 2) / 2));
+        saveDB();
+        renderHabits();
+      }
+      document.getElementById('habitsSleepMinusBtn').addEventListener('click', () => {
+        const day = getHabitDayEntry(getUserData(), selectedDate);
+        setHabitsSleep((Number(day.sleep) || 0) - 0.5);
+      });
+      document.getElementById('habitsSleepPlusBtn').addEventListener('click', () => {
+        const day = getHabitDayEntry(getUserData(), selectedDate);
+        setHabitsSleep((Number(day.sleep) || 0) + 0.5);
+      });
+      document.getElementById('habitsSleepInput').addEventListener('change', e => {
+        setHabitsSleep(Number(e.target.value) || 0);
+      });
+      document.getElementById('habitsSleepGoalInput').addEventListener('change', e => {
+        const h = ensureHabitsData(getUserData());
+        h.sleepTarget = Math.max(4, Math.min(12, Number(e.target.value) || 8));
+        saveDB();
+        renderHabits();
+      });
+      document.querySelectorAll('[data-sleep-preset]').forEach(btn => {
+        btn.addEventListener('click', () => setHabitsSleep(Number(btn.dataset.sleepPreset) || 0));
+      });
+
+      function setHabitsSteps(val) {
+        const data = getUserData();
+        const day = getHabitDayEntry(data, selectedDate);
+        day.steps = Math.max(0, Math.min(100000, Math.round(val)));
+        saveDB();
+        renderHabits();
+      }
+      document.getElementById('habitsStepsInput').addEventListener('change', e => {
+        setHabitsSteps(Number(e.target.value) || 0);
+      });
+      document.getElementById('habitsStepsResetBtn').addEventListener('click', () => setHabitsSteps(0));
+      document.getElementById('habitsStepsGoalInput').addEventListener('change', e => {
+        const h = ensureHabitsData(getUserData());
+        h.stepsTarget = Math.max(1000, Math.min(50000, Number(e.target.value) || 8000));
+        saveDB();
+        renderHabits();
+      });
+      document.querySelectorAll('[data-steps-add]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const day = getHabitDayEntry(getUserData(), selectedDate);
+          setHabitsSteps((Number(day.steps) || 0) + (Number(btn.dataset.stepsAdd) || 0));
+        });
+      });
+
+      document.getElementById('addHabitForm').addEventListener('submit', e => {
+        e.preventDefault();
+        const nameEl = document.getElementById('newHabitNameInput');
+        const name = nameEl.value.trim();
+        if (!name) return;
+        const h = ensureHabitsData(getUserData());
+        h.items.push({
+          id: uid('hab'),
+          name,
+          category: document.getElementById('newHabitCatSelect').value || 'Custom'
+        });
+        nameEl.value = '';
+        saveDB();
+        renderHabits();
+        showToast('Habit added');
       });
 
       // Settings & Shared API events
@@ -3244,6 +3501,14 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
         });
       });
 
+      document.getElementById('calcProteinPerKg').addEventListener('change', e => {
+        getUserData().settings.proteinPerKg = e.target.value || 'auto';
+        saveDB();
+      });
+      document.getElementById('targetProInput').addEventListener('input', e => {
+        updateProteinPerKgBadge(e.target.value, document.getElementById('calcWeight').value);
+      });
+
       document.getElementById('calcApplyBtn').addEventListener('click', () => {
         const s = getUserData().settings;
         const age = Number(document.getElementById('calcAge').value) || 28;
@@ -3252,6 +3517,7 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
         const weight = Number(document.getElementById('calcWeight').value) || 70;
         const activity = Number(document.getElementById('calcActivity').value) || 1.55;
         const goal = document.getElementById('calcGoal').value;
+        const proteinPerKg = document.getElementById('calcProteinPerKg').value || 'auto';
 
         const bmr = (10 * weight) + (6.25 * height) - (5 * age) + (sex === 'male' ? 5 : -161);
         let tdee = Math.round(bmr * activity);
@@ -3259,19 +3525,17 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
         if (goal === 'gain') tdee += 300;
         tdee = Math.max(1200, Math.round(tdee / 10) * 10);
 
-        const splits = { balanced: [0.25, 0.45, 0.30], 'high-protein': [0.35, 0.35, 0.30], 'low-carb': [0.35, 0.20, 0.45] };
-        const [pPct, cPct, fPct] = splits[s.macroPreset] || splits.balanced;
-
+        Object.assign(s, { age, sex, height, weight, activity, goal, proteinPerKg });
+        const macros = computeBodyweightMacros(tdee, s);
         Object.assign(s, {
-          age, sex, height, weight, activity, goal,
           calorieTarget: tdee,
-          proteinTarget: Math.round((tdee * pPct) / 4),
-          carbsTarget: Math.round((tdee * cPct) / 4),
-          fatTarget: Math.round((tdee * fPct) / 9)
+          proteinTarget: macros.proteinTarget,
+          carbsTarget: macros.carbsTarget,
+          fatTarget: macros.fatTarget
         });
         saveDB();
         renderSettings();
-        showToast(`Targets updated: ${tdee} kcal/day`);
+        showToast(`Targets updated: ${tdee} kcal • ${macros.proteinTarget}g P (${macros.gPerKg} g/kg)`);
       });
 
       document.getElementById('saveTargetsBtn').addEventListener('click', () => {
@@ -3282,6 +3546,7 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
         s.fatTarget = Math.max(15, Number(document.getElementById('targetFatInput').value) || 65);
         s.waterTarget = Math.max(4, Math.min(16, Number(document.getElementById('targetWaterInput').value) || 8));
         saveDB();
+        updateProteinPerKgBadge(s.proteinTarget, s.weight);
         showToast('Manual targets saved!');
       });
 
@@ -3312,15 +3577,14 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
         persistWeightGoalFields(true);
         const s = getUserData().settings;
         const g = computeWeightGoalStats(s);
-        const splits = { balanced: [0.25, 0.45, 0.30], 'high-protein': [0.35, 0.35, 0.30], 'low-carb': [0.35, 0.20, 0.45] };
-        const [pPct, cPct, fPct] = splits[s.macroPreset] || splits.balanced;
+        const macros = computeBodyweightMacros(g.recommendedCal, s);
         s.calorieTarget = g.recommendedCal;
-        s.proteinTarget = Math.round((g.recommendedCal * pPct) / 4);
-        s.carbsTarget = Math.round((g.recommendedCal * cPct) / 4);
-        s.fatTarget = Math.round((g.recommendedCal * fPct) / 9);
+        s.proteinTarget = macros.proteinTarget;
+        s.carbsTarget = macros.carbsTarget;
+        s.fatTarget = macros.fatTarget;
         saveDB();
         renderSettings();
-        showToast(`Daily target set to ${g.recommendedCal.toLocaleString()} kcal/day for your weight goal!`);
+        showToast(`Daily target set to ${g.recommendedCal.toLocaleString()} kcal • ${macros.proteinTarget}g P (${macros.gPerKg} g/kg)`);
       });
       document.getElementById('todayWeightEditBtn').addEventListener('click', () => {
         switchTab('settings');
