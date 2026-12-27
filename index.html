@@ -39,7 +39,7 @@
       }
     };
   </script>
-    <link rel="stylesheet" href="styles.css?v=17" />
+    <link rel="stylesheet" href="styles.css?v=18" />
 </head>
 <body class="min-h-screen flex flex-col">
 
@@ -65,7 +65,7 @@
             <i data-lucide="shield-check" class="w-3.5 h-3.5"></i> First-Time Setup
           </span>
           <h2 class="text-xl font-extrabold text-slate-900">Create Admin Profile</h2>
-          <p class="text-xs text-slate-500 mt-1">Your Admin account controls the shared Gemini API key and manages up to 10 private user accounts.</p>
+          <p class="text-xs text-slate-500 mt-1">Your Admin account controls the shared Gemini API key and manages up to 100 private user accounts.</p>
         </div>
 
         <form id="adminSetupForm" class="space-y-3.5">
@@ -1279,9 +1279,9 @@
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h1 class="text-2xl font-extrabold tracking-tight text-slate-900">Admin Console</h1>
-            <p class="text-sm text-slate-500 mt-0.5">Manage up to 10 private user accounts, inspect or control profiles, and configure the shared Gemini API.</p>
+            <p class="text-sm text-slate-500 mt-0.5">Manage up to 100 private user accounts, inspect or control profiles, and configure the shared Gemini API.</p>
           </div>
-          <span id="adminSlotCounter" class="self-start sm:self-auto px-3.5 py-1.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-extrabold">1 / 10 Users</span>
+          <span id="adminSlotCounter" class="self-start sm:self-auto px-3.5 py-1.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-extrabold">1 / 100 Users</span>
         </div>
 
         <!-- Shared Gemini API (Admin Only) -->
@@ -1292,7 +1292,7 @@
             </div>
             <div>
               <h2 class="text-base font-bold text-slate-900">Shared Gemini API (Admin Only)</h2>
-              <p class="text-xs text-slate-500">One key powers all 10 user accounts. Completely hidden from non-admin users.</p>
+              <p class="text-xs text-slate-500">One key powers all 100 user accounts. Completely hidden from non-admin users.</p>
             </div>
           </div>
 
@@ -1677,6 +1677,6 @@
   <div id="toastWrap" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
     <script src="config.js"></script>
-  <script src="app.js?v=17"></script>
+  <script src="app.js?v=18"></script>
 </body>
 </html>

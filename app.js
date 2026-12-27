@@ -2,7 +2,7 @@
       const DB_KEY = 'nutrilens_multiuser_db_v3';
       const LEGACY_STATE_KEY = 'nutrilens_state_v2';
       const LEGACY_API_KEY = 'nutrilens_gemini_api_key';
-      const MAX_USERS = 10;
+      const MAX_USERS = 100;
 
       // ==================== SUPABASE CLOUD BACKEND BRIDGE ====================
       const CFG = window.NUTRILENS_CONFIG || {};
