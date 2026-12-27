@@ -14,6 +14,7 @@
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -51,7 +52,7 @@
           <i data-lucide="scan-line" class="w-7 h-7"></i>
         </div>
         <h1 class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">NutriLens</h1>
-        <p id="authSubtitle" class="text-sm text-emerald-200/80 mt-1">Sign in with your username and password</p>
+        <p id="authSubtitle" class="text-sm text-emerald-200/80 mt-1">Smart AI calorie tracker, macro planner &amp; daily nutrition log</p>
       </div>
 
       <!-- First-Time Admin Setup Card -->
@@ -61,7 +62,7 @@
             <i data-lucide="shield-check" class="w-3.5 h-3.5"></i> First-Time Setup
           </span>
           <h2 class="text-xl font-extrabold text-slate-900">Create Admin Profile</h2>
-          <p class="text-xs text-slate-500 mt-1">Your Admin profile controls the shared Gemini API key and manages up to 10 private user profiles.</p>
+          <p class="text-xs text-slate-500 mt-1">Your Admin account controls the shared AI key and manages up to 10 private user accounts.</p>
         </div>
 
         <form id="adminSetupForm" class="space-y-3.5">
@@ -153,22 +154,25 @@
         </div>
 
         <nav class="hidden md:flex items-center gap-1 bg-slate-100 p-1 rounded-full border border-slate-200/70" id="desktopNav">
-          <button data-tab="today" class="nav-btn px-3.5 py-1.5 rounded-full text-sm font-semibold transition-all flex items-center gap-1.5">
+          <button data-tab="today" class="nav-btn px-3 py-1.5 rounded-full text-xs lg:text-sm font-semibold transition-all flex items-center gap-1.5">
             <i data-lucide="layout-dashboard" class="w-4 h-4"></i> Today
           </button>
-          <button data-tab="scan" class="nav-btn px-3.5 py-1.5 rounded-full text-sm font-semibold transition-all flex items-center gap-1.5">
-            <i data-lucide="camera" class="w-4 h-4"></i> AI Scan
+          <button data-tab="scan" class="nav-btn px-3 py-1.5 rounded-full text-xs lg:text-sm font-semibold transition-all flex items-center gap-1.5">
+            <i data-lucide="scan-barcode" class="w-4 h-4"></i> Scan
           </button>
-          <button data-tab="planner" class="nav-btn px-3.5 py-1.5 rounded-full text-sm font-semibold transition-all flex items-center gap-1.5">
+          <button data-tab="insights" class="nav-btn px-3 py-1.5 rounded-full text-xs lg:text-sm font-semibold transition-all flex items-center gap-1.5">
+            <i data-lucide="bar-chart-3" class="w-4 h-4"></i> Insights
+          </button>
+          <button data-tab="planner" class="nav-btn px-3 py-1.5 rounded-full text-xs lg:text-sm font-semibold transition-all flex items-center gap-1.5">
             <i data-lucide="calendar-days" class="w-4 h-4"></i> Planner
           </button>
-          <button data-tab="grocery" class="nav-btn px-3.5 py-1.5 rounded-full text-sm font-semibold transition-all flex items-center gap-1.5">
+          <button data-tab="grocery" class="nav-btn px-3 py-1.5 rounded-full text-xs lg:text-sm font-semibold transition-all flex items-center gap-1.5">
             <i data-lucide="shopping-basket" class="w-4 h-4"></i> Grocery
           </button>
-          <button data-tab="settings" class="nav-btn px-3.5 py-1.5 rounded-full text-sm font-semibold transition-all flex items-center gap-1.5">
+          <button data-tab="settings" class="nav-btn px-3 py-1.5 rounded-full text-xs lg:text-sm font-semibold transition-all flex items-center gap-1.5">
             <i data-lucide="sliders-horizontal" class="w-4 h-4"></i> Goals
           </button>
-          <button data-tab="admin" id="desktopAdminTab" class="hidden nav-btn px-3.5 py-1.5 rounded-full text-sm font-semibold transition-all flex items-center gap-1.5">
+          <button data-tab="admin" id="desktopAdminTab" class="hidden nav-btn px-3 py-1.5 rounded-full text-xs lg:text-sm font-semibold transition-all flex items-center gap-1.5">
             <i data-lucide="shield" class="w-4 h-4"></i> Admin
           </button>
         </nav>
@@ -186,13 +190,16 @@
         </div>
       </div>
 
-      <!-- Mobile Top Nav (clear of bottom badges/watermarks) -->
+      <!-- Mobile Top Nav -->
       <div class="md:hidden border-t border-slate-200/70 px-3 py-2 flex items-center gap-1 overflow-x-auto no-scrollbar" id="mobileNav">
         <button data-tab="today" class="nav-btn shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold transition-all flex items-center gap-1.5">
           <i data-lucide="layout-dashboard" class="w-3.5 h-3.5"></i> Today
         </button>
         <button data-tab="scan" class="nav-btn shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold transition-all flex items-center gap-1.5">
-          <i data-lucide="camera" class="w-3.5 h-3.5"></i> AI Scan
+          <i data-lucide="scan-barcode" class="w-3.5 h-3.5"></i> Scan
+        </button>
+        <button data-tab="insights" class="nav-btn shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold transition-all flex items-center gap-1.5">
+          <i data-lucide="bar-chart-3" class="w-3.5 h-3.5"></i> Insights
         </button>
         <button data-tab="planner" class="nav-btn shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold transition-all flex items-center gap-1.5">
           <i data-lucide="calendar-days" class="w-3.5 h-3.5"></i> Planner
@@ -362,32 +369,122 @@
         </div>
 
         <!-- Meal Slots & Weekly Trend -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4" id="mealSlotsContainer"></div>
+
+        <!-- Compact Weekly Insights Shortcut Card -->
+        <div class="card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-gradient-to-r from-emerald-50/70 to-white">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+              <i data-lucide="bar-chart-3" class="w-5 h-5"></i>
+            </div>
+            <div>
+              <div class="text-sm font-extrabold text-slate-900">Weekly Insights &amp; Averages</div>
+              <p id="todayWeeklyTeaser" class="text-xs text-slate-500">View your 7-day calorie averages, protein hit rate, and trends.</p>
+            </div>
+          </div>
+          <button type="button" id="openInsightsFromTodayBtn" class="px-4 py-2 rounded-full bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold flex items-center gap-1.5 self-start sm:self-auto shrink-0">
+            Open Insights <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW: WEEKLY INSIGHTS & AVERAGES ==================== -->
+      <section id="view-insights" class="hidden animate-view space-y-6">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h1 class="text-2xl font-extrabold tracking-tight text-slate-900">Weekly Insights &amp; Averages</h1>
+            <p class="text-sm text-slate-500 mt-0.5">Track your rolling averages, macro balance, consistency, and top foods.</p>
+          </div>
+          <div class="flex items-center gap-1 bg-white p-1 rounded-full border border-slate-200 shadow-sm self-start sm:self-auto" id="insightsRangeBtns">
+            <button type="button" data-range="7" class="ins-range-btn px-3.5 py-1.5 rounded-full text-xs font-bold bg-emerald-700 text-white">7 Days</button>
+            <button type="button" data-range="14" class="ins-range-btn px-3.5 py-1.5 rounded-full text-xs font-semibold text-slate-600 hover:text-slate-900">14 Days</button>
+            <button type="button" data-range="30" class="ins-range-btn px-3.5 py-1.5 rounded-full text-xs font-semibold text-slate-600 hover:text-slate-900">30 Days</button>
+          </div>
+        </div>
+
+        <!-- 4 Summary KPI Cards -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <div class="card p-4 space-y-1">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Avg Calories</span>
+              <span id="insCalStatusBadge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">No data</span>
+            </div>
+            <div id="insAvgCal" class="text-2xl font-extrabold text-slate-900 tabular-nums">0 kcal</div>
+            <div id="insAvgCalSub" class="text-[11px] text-slate-500">Per logged day</div>
+          </div>
+
+          <div class="card p-4 space-y-1">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold uppercase tracking-wider text-sky-600">Avg Protein</span>
+              <span id="insProHitBadge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-50 text-sky-700">0/7 days</span>
+            </div>
+            <div id="insAvgPro" class="text-2xl font-extrabold text-slate-900 tabular-nums">0g</div>
+            <div id="insAvgProSub" class="text-[11px] text-slate-500">Target: 0g/day</div>
+          </div>
+
+          <div class="card p-4 space-y-1">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-amber-600">Avg Carbs · Fat · Fiber</span>
+            <div id="insAvgMacros" class="text-base sm:text-lg font-extrabold text-slate-900 tabular-nums pt-0.5">0g · 0g · 0g</div>
+            <div id="insAvgMacrosSub" class="text-[11px] text-slate-500">Daily average macros</div>
+          </div>
+
+          <div class="card p-4 space-y-1">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-700">Consistency</span>
+              <span id="insStreakBadge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">0d streak</span>
+            </div>
+            <div id="insLoggedDays" class="text-2xl font-extrabold text-slate-900 tabular-nums">0 / 7</div>
+            <div id="insPaceEst" class="text-[11px] text-slate-500">Log meals to estimate pace</div>
+          </div>
+        </div>
+
+        <!-- Charts Row -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <div class="lg:col-span-7 space-y-4" id="mealSlotsContainer"></div>
-
-          <div class="lg:col-span-5 space-y-4">
-            <div class="card p-5">
-              <div class="flex items-center justify-between mb-4">
-                <div>
-                  <h2 class="text-sm font-bold text-slate-900">7-Day Calorie Trend</h2>
-                  <p class="text-xs text-slate-500">Logged intake vs daily target</p>
-                </div>
-                <span id="avg7DayBadge" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">Avg: 0 kcal</span>
+          <div class="lg:col-span-7 card p-5">
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <h2 id="insTrendTitle" class="text-sm font-bold text-slate-900">7-Day Calorie Trend</h2>
+                <p class="text-xs text-slate-500">Daily logged intake vs your calorie target</p>
               </div>
-              <div class="relative h-60">
-                <canvas id="weeklyChart"></canvas>
+              <span id="avg7DayBadge" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">Avg: 0 kcal</span>
+            </div>
+            <div class="relative h-64">
+              <canvas id="weeklyChart"></canvas>
+            </div>
+          </div>
+
+          <div class="lg:col-span-5 card p-5 flex flex-col justify-between">
+            <div class="flex items-center justify-between mb-3">
+              <div>
+                <h2 class="text-sm font-bold text-slate-900">Period Macro Split</h2>
+                <p class="text-xs text-slate-500">% of calories from Protein, Carbs &amp; Fat</p>
               </div>
             </div>
+            <div class="relative h-52">
+              <canvas id="macroPieChart"></canvas>
+            </div>
+            <div id="insMacroPctRow" class="grid grid-cols-3 gap-2 pt-3 border-t border-slate-100 text-center text-xs"></div>
+          </div>
+        </div>
 
-            <div class="card p-5">
-              <div class="flex items-center justify-between mb-3">
-                <h2 class="text-sm font-bold text-slate-900">Macro Split (Today)</h2>
-                <span class="text-xs text-slate-500">% of calories</span>
-              </div>
-              <div class="relative h-48">
-                <canvas id="macroPieChart"></canvas>
+        <!-- Day-by-Day Breakdown & Top Foods -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div class="lg:col-span-7 card p-5 space-y-3">
+            <div class="flex items-center justify-between">
+              <div>
+                <h2 class="text-sm font-bold text-slate-900">Day-by-Day Log Summary</h2>
+                <p class="text-xs text-slate-500">Daily calories, macros, and status vs your target</p>
               </div>
             </div>
+            <div id="insDailyList" class="space-y-2 max-h-[380px] overflow-y-auto pr-1"></div>
+          </div>
+
+          <div class="lg:col-span-5 card p-5 space-y-3">
+            <div>
+              <h2 class="text-sm font-bold text-slate-900">Top Logged Foods</h2>
+              <p class="text-xs text-slate-500">Your most frequent calorie sources this period</p>
+            </div>
+            <div id="insTopFoodsList" class="space-y-2"></div>
           </div>
         </div>
       </section>
@@ -396,8 +493,8 @@
       <section id="view-scan" class="hidden animate-view space-y-6">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h1 class="text-2xl font-extrabold tracking-tight text-slate-900">AI Meal Analyzer</h1>
-            <p class="text-sm text-slate-500 mt-0.5">Snap a live camera photo or describe what you ate — Gemini estimates calories, protein, carbs, fat, and fiber.</p>
+            <h1 class="text-2xl font-extrabold tracking-tight text-slate-900">Meal &amp; Barcode Scanner</h1>
+            <p class="text-sm text-slate-500 mt-0.5">Snap a photo, describe your meal, or scan a packaged food barcode for instant nutrition facts.</p>
           </div>
           <button id="goToApiBtn" class="self-start sm:self-auto px-3.5 py-2 rounded-full text-xs font-semibold border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 flex items-center gap-1.5 shadow-sm">
             <i data-lucide="key-round" class="w-3.5 h-3.5 text-emerald-700"></i> API Status & Goals
@@ -409,12 +506,15 @@
           <div class="lg:col-span-6 space-y-4">
             <div class="card p-5 space-y-4">
               <!-- Mode Switcher -->
-              <div class="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200/70">
-                <button type="button" id="modePhotoBtn" class="py-2 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 bg-white text-emerald-800 shadow-sm">
-                  <i data-lucide="camera" class="w-3.5 h-3.5"></i> Photo Scan
+              <div class="grid grid-cols-3 gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200/70">
+                <button type="button" id="modePhotoBtn" class="py-2 px-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 bg-white text-emerald-800 shadow-sm">
+                  <i data-lucide="camera" class="w-3.5 h-3.5"></i> Photo
                 </button>
-                <button type="button" id="modeTextBtn" class="py-2 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 text-slate-600 hover:text-slate-900">
-                  <i data-lucide="pen-line" class="w-3.5 h-3.5"></i> Describe Meal
+                <button type="button" id="modeTextBtn" class="py-2 px-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 text-slate-600 hover:text-slate-900">
+                  <i data-lucide="pen-line" class="w-3.5 h-3.5"></i> Describe
+                </button>
+                <button type="button" id="modeBarcodeBtn" class="py-2 px-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 text-slate-600 hover:text-slate-900">
+                  <i data-lucide="scan-barcode" class="w-3.5 h-3.5"></i> Barcode
                 </button>
               </div>
 
@@ -446,7 +546,7 @@
                       <div class="scan-line"></div>
                       <div class="bg-white/95 text-slate-900 px-4 py-2 rounded-full text-xs font-bold shadow-lg flex items-center gap-2">
                         <i data-lucide="sparkles" class="w-4 h-4 text-emerald-600 animate-pulse"></i>
-                        Analyzing meal with Gemini...
+                        Analyzing meal...
                       </div>
                     </div>
                     <button id="clearImageBtn" type="button" class="absolute top-2.5 right-2.5 w-8 h-8 rounded-full bg-slate-900/70 hover:bg-slate-900 text-white flex items-center justify-center" aria-label="Remove photo">
@@ -471,11 +571,44 @@
                     <button type="button" id="clearTextMealBtn" class="text-[11px] font-semibold text-slate-500 hover:text-rose-600">Clear</button>
                   </div>
                 </div>
+              </div>
 
+              <!-- Barcode Scanner Panel -->
+              <div id="barcodeModePanel" class="hidden space-y-4">
+                <div class="rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 p-4 text-center space-y-3 overflow-hidden">
+                  <div id="barcodePlaceholder" class="py-4 space-y-3">
+                    <div class="w-14 h-14 mx-auto rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                      <i data-lucide="scan-barcode" class="w-7 h-7"></i>
+                    </div>
+                    <div>
+                      <div class="text-sm font-bold text-slate-800">Scan Packaged Food Barcode</div>
+                      <div class="text-xs text-slate-500 mt-1">Instant nutrition label lookup via Open Food Facts (no AI credit used).</div>
+                    </div>
+                    <button type="button" id="startBarcodeBtn" class="px-4 py-2 rounded-full bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm">
+                      <i data-lucide="camera" class="w-3.5 h-3.5"></i> Start Barcode Camera
+                    </button>
+                  </div>
+
+                  <div id="barcodeScannerActive" class="hidden space-y-2.5">
+                    <div id="barcodeReader" class="w-full rounded-xl overflow-hidden bg-black min-h-[220px]"></div>
+                    <div class="flex items-center justify-between gap-2">
+                      <span id="barcodeStatusText" class="text-xs font-semibold text-emerald-700">Point rear camera at barcode...</span>
+                      <button type="button" id="stopBarcodeBtn" class="px-3 py-1.5 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold">Stop Camera</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="space-y-1.5">
+                  <label for="manualBarcodeInput" class="block text-xs font-semibold text-slate-700">Or enter barcode number manually</label>
+                  <div class="flex gap-2">
+                    <input id="manualBarcodeInput" type="text" inputmode="numeric" placeholder="e.g. 8901491101837" class="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+                    <button type="button" id="lookupBarcodeBtn" class="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shrink-0">Lookup</button>
+                  </div>
+                </div>
               </div>
 
               <button id="analyzeMealBtn" class="w-full py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white text-sm font-bold shadow-sm transition-all flex items-center justify-center gap-2">
-                <i data-lucide="sparkles" class="w-4 h-4"></i> <span id="analyzeBtnText">Analyze Meal with Gemini AI</span>
+                <i data-lucide="sparkles" class="w-4 h-4"></i> <span id="analyzeBtnText">Analyze Meal</span>
               </button>
 
               <div id="scanErrorBox" class="hidden rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800"></div>
@@ -496,7 +629,7 @@
               <div class="flex items-start justify-between gap-3">
                 <div>
                   <div class="flex items-center gap-2 mb-1">
-                    <span id="scanSourceBadge" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">Gemini AI</span>
+                    <span id="scanSourceBadge" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">NutriLens AI</span>
                     <span id="scanConfidenceBadge" class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">High confidence</span>
                   </div>
                   <input id="resMealName" type="text" class="text-xl font-extrabold text-slate-900 bg-transparent border-b border-transparent hover:border-slate-300 focus:border-emerald-500 focus:outline-none w-full" />
@@ -698,7 +831,7 @@
       <section id="view-settings" class="hidden animate-view space-y-6">
         <div>
           <h1 class="text-2xl font-extrabold tracking-tight text-slate-900">Goals, Profile & API</h1>
-          <p class="text-sm text-slate-500 mt-0.5">Tune your calorie & macro targets, manage your profile password, and check Gemini API status.</p>
+          <p class="text-sm text-slate-500 mt-0.5">Tune your calorie &amp; macro targets, manage your password, and check AI status.</p>
         </div>
 
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -711,14 +844,14 @@
                   <i data-lucide="sparkles" class="w-5 h-5"></i>
                 </div>
                 <div>
-                  <h2 class="text-base font-bold text-slate-900">Shared Gemini API (Admin Only)</h2>
+                  <h2 class="text-base font-bold text-slate-900">Shared AI Engine (Admin Only)</h2>
                   <p class="text-xs text-slate-500">One key powers all 10 user profiles. Hidden from non-admin users.</p>
                 </div>
               </div>
 
               <div class="space-y-3">
                 <div>
-                  <label for="apiKeyInput" class="block text-xs font-semibold text-slate-700 mb-1">Gemini API Key</label>
+                  <label for="apiKeyInput" class="block text-xs font-semibold text-slate-700 mb-1">AI API Key</label>
                   <div class="relative">
                     <input id="apiKeyInput" type="password" placeholder="AIza..." class="w-full pl-3.5 pr-10 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 font-mono" />
                     <button type="button" id="toggleKeyVisBtn" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700" aria-label="Show or hide key">
@@ -728,13 +861,13 @@
                 </div>
 
                 <div>
-                  <label for="modelSelect" class="block text-xs font-semibold text-slate-700 mb-1">Gemini Model</label>
+                  <label for="modelSelect" class="block text-xs font-semibold text-slate-700 mb-1">AI Model</label>
                   <select id="modelSelect" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
-                    <option value="gemini-3.8-flash">gemini-3.8-flash (Recommended — Latest & Fast)</option>
-                    <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Fastest & Budget-Friendly)</option>
-                    <option value="gemini-flash-latest">gemini-flash-latest (Auto-Updated Flash Alias)</option>
-                    <option value="gemini-helium">gemini-helium (High Intelligence)</option>
-                    <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite (Legacy Lite)</option>
+                    <option value="gemini-3.8-flash">Standard Fast (Recommended)</option>
+                    <option value="gemini-3.5-flash-lite">Fastest Lite (Budget-Friendly)</option>
+                    <option value="gemini-flash-latest">Auto-Updated Flash</option>
+                    <option value="gemini-helium">High Precision</option>
+                    <option value="gemini-2.5-flash-lite">Legacy Lite</option>
                   </select>
                 </div>
 
@@ -753,9 +886,9 @@
             <div id="userApiNotice" class="hidden rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 space-y-1">
               <div class="flex items-center gap-2 text-sm font-bold text-emerald-900">
                 <i data-lucide="shield-check" class="w-4 h-4 text-emerald-700"></i>
-                <span id="userApiNoticeTitle">Shared Gemini API Connected</span>
+                <span id="userApiNoticeTitle">Shared AI Connected</span>
               </div>
-              <p id="userApiNoticeText" class="text-xs text-emerald-800/80">Your Admin manages the shared Gemini API key for all profiles. You can use AI Photo Scan and Describe Meal directly.</p>
+              <p id="userApiNoticeText" class="text-xs text-emerald-800/80">Your Admin manages the shared AI key for all accounts. You can use AI Photo Scan and Describe Meal directly.</p>
             </div>
 
             <!-- Change Own Password -->
@@ -930,7 +1063,7 @@
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h1 class="text-2xl font-extrabold tracking-tight text-slate-900">Admin Console</h1>
-            <p class="text-sm text-slate-500 mt-0.5">Manage up to 10 private user profiles, reset passwords, and inspect profiles — all sharing 1 Gemini API key.</p>
+            <p class="text-sm text-slate-500 mt-0.5">Manage up to 10 private user accounts, reset passwords, and inspect logs — all sharing 1 AI key.</p>
           </div>
           <span id="adminSlotCounter" class="self-start sm:self-auto px-3.5 py-1.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-extrabold">1 / 10 Users</span>
         </div>

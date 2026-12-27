@@ -540,9 +540,12 @@
       let weeklyChartInst = null;
       let macroPieInst = null;
 
-      // Live Camera state
+      // Live Camera & Barcode Scanner state
       let cameraStream = null;
       let cameraFacingMode = 'environment';
+      let insightsRangeDays = 7;
+      let html5QrScanner = null;
+      let barcodeRunning = false;
 
       function getLoggedInUser() {
         if (CLOUD_ENABLED) return cloudAuthUser;
@@ -570,12 +573,13 @@
       // ==================== AUTH UI ====================
       async function showAuthScreen() {
         stopCameraStream();
+        stopBarcodeScanner();
         document.getElementById('appShell').classList.add('hidden');
         document.getElementById('authScreen').classList.remove('hidden');
 
         let hasUsers = !CLOUD_ENABLED && db.users.length > 0;
         if (CLOUD_ENABLED) {
-          document.getElementById('authSubtitle').textContent = 'Connecting to NutriLens Cloud...';
+          document.getElementById('authSubtitle').textContent = 'Smart AI calorie tracker, macro planner & daily nutrition log';
           try {
             const res = await sbRpc('nl_auth_status');
             hasUsers = !!res?.has_users;
@@ -595,13 +599,11 @@
         }
 
         if (!hasUsers) {
-          document.getElementById('authSubtitle').textContent = 'Set up your Admin account to get started';
+          document.getElementById('authSubtitle').textContent = 'Smart AI calorie tracker, macro planner & daily nutrition log';
           document.getElementById('adminSetupCard').classList.remove('hidden');
           document.getElementById('usernameLoginCard').classList.add('hidden');
         } else {
-          document.getElementById('authSubtitle').textContent = CLOUD_ENABLED
-            ? 'Cloud Sync Active — Sign in privately'
-            : 'Sign in with your username and password';
+          document.getElementById('authSubtitle').textContent = 'Smart AI calorie tracker, macro planner & daily nutrition log';
           document.getElementById('adminSetupCard').classList.add('hidden');
           document.getElementById('usernameLoginCard').classList.remove('hidden');
           document.getElementById('loginUsernameInput').value = '';
@@ -678,7 +680,7 @@
         const btn = document.getElementById('apiStatusBtn');
         if (CLOUD_ENABLED || (db.sharedApi?.apiKey && db.sharedApi.apiKey.trim().length > 10)) {
           dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
-          txt.textContent = CLOUD_ENABLED ? 'Cloud AI Live' : 'Gemini Live';
+          txt.textContent = CLOUD_ENABLED ? 'Cloud AI Live' : 'AI Live';
           btn.className = 'px-2.5 py-1.5 rounded-full text-xs font-semibold border border-emerald-200 bg-emerald-50 text-emerald-800 transition-all flex items-center gap-1.5';
         } else {
           dot.className = 'w-2 h-2 rounded-full bg-amber-500';
@@ -689,13 +691,14 @@
 
       function switchTab(tab) {
         if (tab === 'admin' && !isAdminSession()) tab = 'today';
+        if (tab !== 'scan') stopBarcodeScanner();
         activeTab = tab;
         const data = getUserData();
         if (!data.ui) data.ui = {};
         data.ui.activeTab = tab;
         saveDB();
 
-        ['today', 'scan', 'planner', 'grocery', 'settings', 'admin'].forEach(t => {
+        ['today', 'scan', 'insights', 'planner', 'grocery', 'settings', 'admin'].forEach(t => {
           const sec = document.getElementById(`view-${t}`);
           if (sec) sec.classList.toggle('hidden', t !== tab);
         });
@@ -709,6 +712,7 @@
           }
         });
         if (tab === 'today') renderToday();
+        if (tab === 'insights') renderInsights();
         if (tab === 'planner') renderPlanner();
         if (tab === 'grocery') renderGrocery();
         if (tab === 'settings') renderSettings();
@@ -925,7 +929,7 @@
         });
 
         renderTodayWeightGoal();
-        renderCharts(totals);
+        updateTodayWeeklyTeaser();
         if (window.lucide) lucide.createIcons();
       }
 
@@ -1011,91 +1015,258 @@
           `Maintenance ~${g.tdee.toLocaleString()} kcal/day (${sign}${g.rawDailyDelta} kcal/day) → Recommended: ${g.recommendedCal.toLocaleString()} kcal/day`;
       }
 
-      function renderCharts(todayTotals) {
-        if (typeof Chart === 'undefined') return;
+      function updateTodayWeeklyTeaser() {
+        const el = document.getElementById('todayWeeklyTeaser');
+        if (!el) return;
         const data = getUserData();
+        let calSum = 0, proSum = 0, loggedDays = 0;
+        for (let i = 6; i >= 0; i--) {
+          const k = shiftDate(getTodayKey(), -i);
+          const dayLogs = data.logs.filter(l => l.date === k);
+          if (dayLogs.length) {
+            loggedDays++;
+            calSum += dayLogs.reduce((s, x) => s + (Number(x.calories) || 0), 0);
+            proSum += dayLogs.reduce((s, x) => s + (Number(x.protein) || 0), 0);
+          }
+        }
+        el.textContent = loggedDays
+          ? `7-day avg: ${Math.round(calSum / loggedDays).toLocaleString()} kcal · ${Math.round(proSum / loggedDays)}g protein across ${loggedDays}/7 logged days.`
+          : 'Log meals to unlock your 7-day calorie averages, protein hit rate, and trends.';
+      }
+
+      function computeCurrentStreak(logs) {
+        const datesWithLogs = new Set(logs.filter(l => (Number(l.calories) || 0) > 0).map(l => l.date));
+        let streak = 0;
+        let cursor = getTodayKey();
+        if (!datesWithLogs.has(cursor)) cursor = shiftDate(cursor, -1);
+        while (datesWithLogs.has(cursor)) {
+          streak++;
+          cursor = shiftDate(cursor, -1);
+          if (streak > 365) break;
+        }
+        return streak;
+      }
+
+      function renderInsights() {
+        const data = getUserData();
+        const days = insightsRangeDays || 7;
+        const calTarget = Number(data.settings.calorieTarget) || 2000;
+        const proTarget = Number(data.settings.proteinTarget) || 125;
+        const anchorDate = getTodayKey();
+
+        document.querySelectorAll('.ins-range-btn').forEach(b => {
+          const active = Number(b.dataset.range) === days;
+          b.className = active
+            ? 'ins-range-btn px-3.5 py-1.5 rounded-full text-xs font-bold bg-emerald-700 text-white'
+            : 'ins-range-btn px-3.5 py-1.5 rounded-full text-xs font-semibold text-slate-600 hover:text-slate-900';
+        });
+
+        const daySummaries = [];
         const labels = [];
         const series = [];
         const targetArr = [];
-        const target = Number(data.settings.calorieTarget) || 2000;
-        let nonZeroSum = 0;
-        let nonZeroCount = 0;
+        const foodMap = new Map();
 
-        for (let i = 6; i >= 0; i--) {
-          const k = shiftDate(selectedDate, -i);
+        let sumCal = 0, sumPro = 0, sumCarb = 0, sumFat = 0, sumFib = 0;
+        let loggedDays = 0, proHitDays = 0;
+
+        for (let i = days - 1; i >= 0; i--) {
+          const k = shiftDate(anchorDate, -i);
           const [y, m, d] = k.split('-').map(Number);
-          labels.push(new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'short' }));
-          const sum = data.logs.filter(l => l.date === k).reduce((s, x) => s + (Number(x.calories) || 0), 0);
-          series.push(Math.round(sum));
-          targetArr.push(target);
-          if (sum > 0) { nonZeroSum += sum; nonZeroCount++; }
+          const dt = new Date(y, m - 1, d);
+          const shortLbl = days <= 7
+            ? dt.toLocaleDateString('en-US', { weekday: 'short' })
+            : dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+          const fullLbl = dt.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+
+          const dLogs = data.logs.filter(l => l.date === k);
+          const cal = Math.round(dLogs.reduce((s, x) => s + (Number(x.calories) || 0), 0));
+          const pro = Math.round(dLogs.reduce((s, x) => s + (Number(x.protein) || 0), 0));
+          const carb = Math.round(dLogs.reduce((s, x) => s + (Number(x.carbs) || 0), 0));
+          const fat = Math.round(dLogs.reduce((s, x) => s + (Number(x.fat) || 0), 0));
+          const fib = Math.round(dLogs.reduce((s, x) => s + (Number(x.fiber) || 0), 0));
+
+          labels.push(shortLbl);
+          series.push(cal);
+          targetArr.push(calTarget);
+
+          if (dLogs.length > 0) {
+            loggedDays++;
+            sumCal += cal; sumPro += pro; sumCarb += carb; sumFat += fat; sumFib += fib;
+            if (pro >= proTarget * 0.9) proHitDays++;
+            dLogs.forEach(item => {
+              const nm = (item.name || 'Meal').trim();
+              const fk = nm.toLowerCase();
+              const cur = foodMap.get(fk) || { name: nm, count: 0, totalCal: 0, totalPro: 0 };
+              cur.count += 1;
+              cur.totalCal += Number(item.calories) || 0;
+              cur.totalPro += Number(item.protein) || 0;
+              foodMap.set(fk, cur);
+            });
+          }
+
+          daySummaries.push({ dateKey: k, fullLbl, count: dLogs.length, cal, pro, carb, fat, fib });
         }
 
-        const avg = nonZeroCount ? Math.round(nonZeroSum / nonZeroCount) : 0;
-        document.getElementById('avg7DayBadge').textContent = `Avg: ${avg.toLocaleString()} kcal`;
+        const avgCal = loggedDays ? Math.round(sumCal / loggedDays) : 0;
+        const avgPro = loggedDays ? Math.round(sumPro / loggedDays) : 0;
+        const avgCarb = loggedDays ? Math.round(sumCarb / loggedDays) : 0;
+        const avgFat = loggedDays ? Math.round(sumFat / loggedDays) : 0;
+        const avgFib = loggedDays ? Math.round(sumFib / loggedDays) : 0;
+        const delta = avgCal - calTarget;
 
-        const wCtx = document.getElementById('weeklyChart');
-        if (weeklyChartInst) weeklyChartInst.destroy();
-        weeklyChartInst = new Chart(wCtx, {
-          type: 'bar',
-          data: {
-            labels,
-            datasets: [
-              {
-                label: 'Calories',
-                data: series,
-                backgroundColor: series.map(v => v > target ? 'rgba(225, 29, 72, 0.78)' : 'rgba(5, 150, 105, 0.8)'),
-                borderRadius: 8,
-                maxBarThickness: 32
-              },
-              {
-                label: 'Target',
-                type: 'line',
-                data: targetArr,
-                borderColor: '#64748b',
-                borderDash: [5, 5],
-                borderWidth: 2,
-                pointRadius: 0,
-                fill: false
+        document.getElementById('insAvgCal').textContent = `${avgCal.toLocaleString()} kcal`;
+        const statusEl = document.getElementById('insCalStatusBadge');
+        if (!loggedDays) {
+          statusEl.textContent = 'No data';
+          statusEl.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600';
+          document.getElementById('insAvgCalSub').textContent = `Target: ${calTarget.toLocaleString()} kcal/day`;
+        } else if (Math.abs(delta) <= 120) {
+          statusEl.textContent = 'On Track';
+          statusEl.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
+          document.getElementById('insAvgCalSub').textContent = `${delta >= 0 ? '+' : ''}${delta} kcal/day vs target`;
+        } else if (delta < -120) {
+          statusEl.textContent = 'Deficit';
+          statusEl.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-800';
+          document.getElementById('insAvgCalSub').textContent = `${delta} kcal/day below target`;
+        } else {
+          statusEl.textContent = 'Surplus';
+          statusEl.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700';
+          document.getElementById('insAvgCalSub').textContent = `+${delta} kcal/day over target`;
+        }
+
+        document.getElementById('insAvgPro').textContent = `${avgPro}g`;
+        document.getElementById('insProHitBadge').textContent = `${proHitDays}/${loggedDays || days} hit`;
+        document.getElementById('insAvgProSub').textContent = `Target: ${proTarget}g/day (≥90% hit rate)`;
+
+        document.getElementById('insAvgMacros').textContent = `${avgCarb}g · ${avgFat}g · ${avgFib}g`;
+        document.getElementById('insAvgMacrosSub').textContent = 'Carbs · Fat · Fiber per logged day';
+
+        const streak = computeCurrentStreak(data.logs);
+        document.getElementById('insStreakBadge').textContent = `${streak}d streak`;
+        document.getElementById('insLoggedDays').textContent = `${loggedDays} / ${days}`;
+        if (loggedDays) {
+          const estKgWk = ((delta * 7) / 7700).toFixed(2);
+          document.getElementById('insPaceEst').textContent = `Est. pace vs target: ${Number(estKgWk) >= 0 ? '+' : ''}${estKgWk} kg/wk`;
+        } else {
+          document.getElementById('insPaceEst').textContent = 'Log meals to estimate pace';
+        }
+
+        document.getElementById('insTrendTitle').textContent = `${days}-Day Calorie Trend`;
+        document.getElementById('avg7DayBadge').textContent = `Avg: ${avgCal.toLocaleString()} kcal`;
+
+        if (typeof Chart !== 'undefined') {
+          const wCtx = document.getElementById('weeklyChart');
+          if (weeklyChartInst) weeklyChartInst.destroy();
+          weeklyChartInst = new Chart(wCtx, {
+            type: 'bar',
+            data: {
+              labels,
+              datasets: [
+                {
+                  label: 'Calories',
+                  data: series,
+                  backgroundColor: series.map(v => v > calTarget ? 'rgba(225, 29, 72, 0.78)' : 'rgba(5, 150, 105, 0.8)'),
+                  borderRadius: 7,
+                  maxBarThickness: days <= 7 ? 34 : 18
+                },
+                {
+                  label: 'Target',
+                  type: 'line',
+                  data: targetArr,
+                  borderColor: '#64748b',
+                  borderDash: [5, 5],
+                  borderWidth: 2,
+                  pointRadius: 0,
+                  fill: false
+                }
+              ]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: { legend: { display: false } },
+              scales: {
+                y: { beginAtZero: true, grid: { color: '#f1f5f9' }, ticks: { font: { size: 11 } } },
+                x: { grid: { display: false }, ticks: { font: { size: 10 }, maxRotation: 0 } }
               }
-            ]
-          },
-          options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: { legend: { display: false } },
-            scales: {
-              y: { beginAtZero: true, grid: { color: '#f1f5f9' }, ticks: { font: { size: 11 } } },
-              x: { grid: { display: false }, ticks: { font: { size: 11 } } }
             }
-          }
-        });
+          });
 
-        const pCtx = document.getElementById('macroPieChart');
-        if (macroPieInst) macroPieInst.destroy();
-        const pCal = todayTotals.protein * 4;
-        const cCal = todayTotals.carbs * 4;
-        const fCal = todayTotals.fat * 9;
-        const hasData = (pCal + cCal + fCal) > 0;
-        macroPieInst = new Chart(pCtx, {
-          type: 'doughnut',
-          data: {
-            labels: hasData ? ['Protein', 'Carbs', 'Fat'] : ['No data'],
-            datasets: [{
-              data: hasData ? [Math.round(pCal), Math.round(cCal), Math.round(fCal)] : [1],
-              backgroundColor: hasData ? ['#0ea5e9', '#f59e0b', '#f43f5e'] : ['#e2e8f0'],
-              borderWidth: 0
-            }]
-          },
-          options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            cutout: '64%',
-            plugins: {
-              legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 11 } } }
+          const pCtx = document.getElementById('macroPieChart');
+          if (macroPieInst) macroPieInst.destroy();
+          const pCal = sumPro * 4;
+          const cCal = sumCarb * 4;
+          const fCal = sumFat * 9;
+          const totalMacroCal = pCal + cCal + fCal;
+          const hasData = totalMacroCal > 0;
+          macroPieInst = new Chart(pCtx, {
+            type: 'doughnut',
+            data: {
+              labels: hasData ? ['Protein', 'Carbs', 'Fat'] : ['No data'],
+              datasets: [{
+                data: hasData ? [Math.round(pCal), Math.round(cCal), Math.round(fCal)] : [1],
+                backgroundColor: hasData ? ['#0ea5e9', '#f59e0b', '#f43f5e'] : ['#e2e8f0'],
+                borderWidth: 0
+              }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              cutout: '64%',
+              plugins: {
+                legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 11 } } }
+              }
             }
+          });
+
+          const pPct = hasData ? Math.round((pCal / totalMacroCal) * 100) : 0;
+          const cPct = hasData ? Math.round((cCal / totalMacroCal) * 100) : 0;
+          const fPct = hasData ? Math.max(0, 100 - pPct - cPct) : 0;
+          document.getElementById('insMacroPctRow').innerHTML = `
+            <div class="rounded-xl bg-sky-50 py-1.5"><div class="font-extrabold text-sky-700">${pPct}%</div><div class="text-[10px] text-slate-500">Protein (${avgPro}g)</div></div>
+            <div class="rounded-xl bg-amber-50 py-1.5"><div class="font-extrabold text-amber-700">${cPct}%</div><div class="text-[10px] text-slate-500">Carbs (${avgCarb}g)</div></div>
+            <div class="rounded-xl bg-rose-50 py-1.5"><div class="font-extrabold text-rose-700">${fPct}%</div><div class="text-[10px] text-slate-500">Fat (${avgFat}g)</div></div>
+          `;
+        }
+
+        const dailyList = document.getElementById('insDailyList');
+        dailyList.innerHTML = [...daySummaries].reverse().map(row => {
+          let pill = `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">No logs</span>`;
+          if (row.count > 0) {
+            const diff = row.cal - calTarget;
+            if (Math.abs(diff) <= 120) pill = `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">On Track</span>`;
+            else if (diff < -120) pill = `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-800">${diff} kcal</span>`;
+            else pill = `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">+${diff} kcal</span>`;
           }
-        });
+          return `
+            <div class="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border border-slate-100 bg-slate-50/70">
+              <div class="min-w-0">
+                <div class="text-xs font-bold text-slate-900">${escapeHtml(row.fullLbl)} ${row.dateKey === anchorDate ? '<span class="text-emerald-700">(Today)</span>' : ''}</div>
+                <div class="text-[11px] text-slate-500">${row.count ? `${row.count} meal${row.count === 1 ? '' : 's'} · P ${row.pro}g · C ${row.carb}g · F ${row.fat}g` : 'Nothing logged'}</div>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                <span class="text-xs font-extrabold text-slate-900 tabular-nums">${row.cal.toLocaleString()} kcal</span>
+                ${pill}
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        const topFoods = Array.from(foodMap.values()).sort((a, b) => b.count - a.count || b.totalCal - a.totalCal).slice(0, 6);
+        const topWrap = document.getElementById('insTopFoodsList');
+        topWrap.innerHTML = topFoods.length ? topFoods.map((f, idx) => `
+          <div class="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border border-slate-100 bg-slate-50/70">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="w-6 h-6 rounded-lg bg-emerald-100 text-emerald-800 text-[11px] font-extrabold flex items-center justify-center shrink-0">${idx + 1}</span>
+              <div class="min-w-0">
+                <div class="text-xs font-bold text-slate-900 truncate">${escapeHtml(f.name)}</div>
+                <div class="text-[11px] text-slate-500">Logged ${f.count}× · Avg ${Math.round(f.totalCal / f.count)} kcal · ${Math.round(f.totalPro / f.count)}g P</div>
+              </div>
+            </div>
+            <span class="text-xs font-extrabold text-emerald-700 shrink-0 tabular-nums">${Math.round(f.totalCal).toLocaleString()} kcal</span>
+          </div>
+        `).join('') : `<div class="text-center py-8 text-xs text-slate-400">No meals logged in the last ${days} days yet.</div>`;
       }
 
       // ==================== AI PHOTO & TEXT SCANNER ====================
@@ -1134,7 +1305,7 @@
         reader.readAsDataURL(file);
       }
 
-      function displayScanResult(data, sourceLabel = 'Gemini AI') {
+      function displayScanResult(data, sourceLabel = 'NutriLens AI') {
         baseScanResult = JSON.parse(JSON.stringify(data));
         currentMultiplier = 1;
         document.getElementById('scanEmptyResult').classList.add('hidden');
@@ -1171,21 +1342,132 @@
         `).join('') : '<div class="text-xs text-slate-400">No component breakdown provided.</div>';
       }
 
+      async function stopBarcodeScanner() {
+        if (html5QrScanner && barcodeRunning) {
+          try { await html5QrScanner.stop(); } catch (e) {}
+          try { html5QrScanner.clear(); } catch (e) {}
+        }
+        barcodeRunning = false;
+        const act = document.getElementById('barcodeScannerActive');
+        const ph = document.getElementById('barcodePlaceholder');
+        if (act) act.classList.add('hidden');
+        if (ph) ph.classList.remove('hidden');
+      }
+
+      async function startBarcodeScanner() {
+        const errBox = document.getElementById('scanErrorBox');
+        errBox.classList.add('hidden');
+        if (typeof Html5Qrcode === 'undefined') {
+          errBox.textContent = 'Barcode camera library could not load. Enter the barcode number manually below.';
+          errBox.classList.remove('hidden');
+          return;
+        }
+        await stopBarcodeScanner();
+        document.getElementById('barcodePlaceholder').classList.add('hidden');
+        document.getElementById('barcodeScannerActive').classList.remove('hidden');
+        document.getElementById('barcodeStatusText').textContent = 'Starting camera...';
+
+        try {
+          html5QrScanner = new Html5Qrcode('barcodeReader');
+          barcodeRunning = true;
+          await html5QrScanner.start(
+            { facingMode: 'environment' },
+            { fps: 10, qrbox: { width: 240, height: 120 } },
+            async decodedText => {
+              const code = String(decodedText || '').replace(/[^0-9]/g, '');
+              if (code.length < 6) return;
+              document.getElementById('manualBarcodeInput').value = code;
+              await stopBarcodeScanner();
+              lookupBarcodeProduct(code);
+            },
+            () => {}
+          );
+          document.getElementById('barcodeStatusText').textContent = 'Point rear camera at any food barcode...';
+        } catch (err) {
+          barcodeRunning = false;
+          document.getElementById('barcodeScannerActive').classList.add('hidden');
+          document.getElementById('barcodePlaceholder').classList.remove('hidden');
+          errBox.textContent = 'Camera permission denied or unavailable. Type the barcode digits below to look it up.';
+          errBox.classList.remove('hidden');
+        }
+      }
+
+      async function lookupBarcodeProduct(rawCode) {
+        const errBox = document.getElementById('scanErrorBox');
+        errBox.classList.add('hidden');
+        const code = String(rawCode || '').replace(/[^0-9]/g, '').trim();
+        if (code.length < 6) {
+          errBox.textContent = 'Please enter a valid barcode number (at least 6 digits).';
+          errBox.classList.remove('hidden');
+          return;
+        }
+        const btn = document.getElementById('lookupBarcodeBtn');
+        const origText = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = 'Searching...';
+
+        try {
+          const resp = await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json`);
+          if (!resp.ok) throw new Error('Product not found in Open Food Facts database.');
+          const json = await resp.json();
+          if (json.status !== 1 || !json.product) {
+            throw new Error(`No nutrition entry found for barcode ${code}. Try Photo or Describe mode instead.`);
+          }
+          const p = json.product;
+          const n = p.nutriments || {};
+          const hasServing = n['energy-kcal_serving'] != null && Number(n['energy-kcal_serving']) > 0;
+          const cal = Math.round(Number(hasServing ? n['energy-kcal_serving'] : (n['energy-kcal_100g'] || (n['energy-kj_100g'] ? n['energy-kj_100g'] / 4.184 : 0))) || 0);
+          const pro = Math.round(Number(hasServing ? n['proteins_serving'] : n['proteins_100g']) || 0);
+          const carb = Math.round(Number(hasServing ? n['carbohydrates_serving'] : n['carbohydrates_100g']) || 0);
+          const fat = Math.round(Number(hasServing ? n['fat_serving'] : n['fat_100g']) || 0);
+          const fib = Math.round(Number(hasServing ? n['fiber_serving'] : n['fiber_100g']) || 0);
+
+          const brand = (p.brands || '').split(',')[0].trim();
+          const title = (p.product_name || `Packaged Item (${code})`).trim();
+          const displayName = brand && !title.toLowerCase().includes(brand.toLowerCase()) ? `${brand} ${title}` : title;
+          const servingLabel = hasServing && p.serving_size ? `1 serving (${p.serving_size})` : 'Per 100g (use multiplier to adjust)';
+
+          displayScanResult({
+            name: displayName,
+            serving: servingLabel,
+            confidence: 'Verified Label',
+            calories: cal,
+            protein: pro,
+            carbs: carb,
+            fat: fat,
+            fiber: fib,
+            items: [{ name: `${displayName} (${servingLabel})`, calories: cal, protein: pro, carbs: carb, fat: fat, fiber: fib }]
+          }, `Barcode · ${code}`);
+          showToast(`Found "${displayName}"!`);
+        } catch (err) {
+          errBox.textContent = err.message || 'Could not look up that barcode. Check your internet connection or try Describe mode.';
+          errBox.classList.remove('hidden');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = origText;
+        }
+      }
+
       function setScanMode(mode) {
+        if (mode !== 'barcode') stopBarcodeScanner();
         scanMode = mode;
         const uData = getUserData();
         if (!uData.ui) uData.ui = {};
         uData.ui.scanMode = mode;
         saveDB();
         const isPhoto = mode === 'photo';
+        const isText = mode === 'text';
+        const isBarcode = mode === 'barcode';
         document.getElementById('photoModePanel').classList.toggle('hidden', !isPhoto);
-        document.getElementById('textModePanel').classList.toggle('hidden', isPhoto);
-        document.getElementById('modePhotoBtn').className = isPhoto
-          ? 'py-2 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 bg-white text-emerald-800 shadow-sm'
-          : 'py-2 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 text-slate-600 hover:text-slate-900';
-        document.getElementById('modeTextBtn').className = !isPhoto
-          ? 'py-2 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 bg-white text-emerald-800 shadow-sm'
-          : 'py-2 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 text-slate-600 hover:text-slate-900';
+        document.getElementById('textModePanel').classList.toggle('hidden', !isText);
+        document.getElementById('barcodeModePanel').classList.toggle('hidden', !isBarcode);
+        document.getElementById('analyzeMealBtn').classList.toggle('hidden', isBarcode);
+
+        const activeCls = 'py-2 px-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 bg-white text-emerald-800 shadow-sm';
+        const idleCls = 'py-2 px-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 text-slate-600 hover:text-slate-900';
+        document.getElementById('modePhotoBtn').className = isPhoto ? activeCls : idleCls;
+        document.getElementById('modeTextBtn').className = isText ? activeCls : idleCls;
+        document.getElementById('modeBarcodeBtn').className = isBarcode ? activeCls : idleCls;
         document.getElementById('scanErrorBox').classList.add('hidden');
       }
 
@@ -1283,7 +1565,7 @@
           const btnText = document.getElementById('analyzeBtnText');
           if (!isTextOnly) overlay.classList.remove('hidden');
           btn.disabled = true;
-          btnText.textContent = 'Analyzing with Gemini Cloud...';
+          btnText.textContent = 'Analyzing meal...';
           try {
             const res = await fetch(PROXY_URL, {
               method: 'POST',
@@ -1304,9 +1586,9 @@
             const data = await res.json().catch(() => ({}));
             if (!res.ok) throw new Error(data?.error || `Cloud AI error (${res.status})`);
             const parsed = data.meal;
-            if (!parsed) throw new Error('Empty response from Gemini Cloud.');
+            if (!parsed) throw new Error('Empty response from AI server.');
             parsed.image = isTextOnly ? undefined : currentImageDataUrl;
-            displayScanResult(parsed, `Gemini (${(data.model || model).replace('gemini-', '')})`);
+            displayScanResult(parsed, 'NutriLens AI');
             showToast('Meal analyzed successfully!');
           } catch (err) {
             errBox.textContent = `Could not analyze meal: ${err.message}`;
@@ -1314,7 +1596,7 @@
           } finally {
             overlay.classList.add('hidden');
             btn.disabled = false;
-            btnText.textContent = 'Analyze Meal with Gemini AI';
+            btnText.textContent = 'Analyze Meal';
           }
           return;
         }
@@ -1327,15 +1609,15 @@
             btnText.textContent = 'Estimating nutrition...';
             setTimeout(() => {
               btn.disabled = false;
-              btnText.textContent = 'Analyze Meal with Gemini AI';
+              btnText.textContent = 'Analyze Meal';
               displayScanResult(estimateTextMealLocally(mealDescription), 'Demo Mode');
-              showToast('Demo estimate ready — Admin can add a Gemini API key for live AI', 'info');
+              showToast('Demo estimate ready — Admin can add an AI API key for live scans', 'info');
             }, 400);
             return;
           }
           errBox.textContent = isAdminSession()
-            ? 'Configure your shared Gemini API key in "Goals" (or Supabase Edge Function Secret) to analyze meal photos.'
-            : 'Ask your Admin to configure the shared Gemini API key for meal photo analysis.';
+            ? 'Configure your shared AI API key in "Goals" (or Supabase Edge Function Secret) to analyze meal photos.'
+            : 'Ask your Admin to configure the shared AI API key for meal photo analysis.';
           errBox.classList.remove('hidden');
           return;
         }
@@ -1377,7 +1659,7 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
         const btnText = document.getElementById('analyzeBtnText');
         if (!isTextOnly) overlay.classList.remove('hidden');
         btn.disabled = true;
-        btnText.textContent = 'Analyzing with Gemini...';
+        btnText.textContent = 'Analyzing meal...';
 
         try {
           const parts = [{ text: prompt }];
@@ -1414,18 +1696,18 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
             if (!isModelIssue) throw lastErr;
           }
 
-          if (!json) throw lastErr || new Error('Could not reach Gemini API.');
+          if (!json) throw lastErr || new Error('Could not reach AI service.');
           if (usedModel !== db.sharedApi.model) {
             db.sharedApi.model = usedModel;
             saveDB();
           }
 
           const text = json?.candidates?.[0]?.content?.parts?.[0]?.text;
-          if (!text) throw new Error('Gemini returned an empty response.');
+          if (!text) throw new Error('AI returned an empty response.');
           const cleanText = text.replace(/```json|```/g, '').trim();
           const parsed = JSON.parse(cleanText);
           parsed.image = isTextOnly ? undefined : currentImageDataUrl;
-          displayScanResult(parsed, `Gemini (${usedModel.replace('gemini-', '')})`);
+          displayScanResult(parsed, 'NutriLens AI');
           showToast('Meal analyzed successfully!');
         } catch (err) {
           errBox.textContent = `Could not analyze meal: ${err.message}.`;
@@ -1433,7 +1715,7 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
         } finally {
           overlay.classList.add('hidden');
           btn.disabled = false;
-          btnText.textContent = 'Analyze Meal with Gemini AI';
+          btnText.textContent = 'Analyze Meal';
         }
       }
 
@@ -1826,10 +2108,10 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
           document.getElementById('modelSelect').value = db.sharedApi?.model || 'gemini-3.8-flash';
         } else {
           const hasKey = !!(db.sharedApi?.apiKey && db.sharedApi.apiKey.trim().length > 10);
-          document.getElementById('userApiNoticeTitle').textContent = hasKey ? 'Shared Gemini API Connected' : 'Running in Demo Mode';
+          document.getElementById('userApiNoticeTitle').textContent = hasKey ? 'Shared AI Connected' : 'Running in Demo Mode';
           document.getElementById('userApiNoticeText').textContent = hasKey
-            ? `Your Admin has enabled live Gemini AI (${db.sharedApi.model || 'gemini-3.8-flash'}) for all profiles.`
-            : 'Ask your Admin to add the shared Gemini API key to unlock live photo analysis.';
+            ? 'Your Admin has enabled live AI meal analysis for all accounts.'
+            : 'Ask your Admin to add the shared AI API key to unlock live photo analysis.';
         }
 
         document.getElementById('calcAge').value = s.age || 28;
@@ -2286,10 +2568,30 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
       });
 
       // AI Scan Controls
+      document.getElementById('openInsightsFromTodayBtn').addEventListener('click', () => switchTab('insights'));
+      document.querySelectorAll('.ins-range-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          insightsRangeDays = Number(btn.dataset.range) || 7;
+          renderInsights();
+        });
+      });
+
       document.getElementById('modePhotoBtn').addEventListener('click', () => setScanMode('photo'));
       document.getElementById('modeTextBtn').addEventListener('click', () => {
         setScanMode('text');
         setTimeout(() => document.getElementById('textMealInput').focus(), 50);
+      });
+      document.getElementById('modeBarcodeBtn').addEventListener('click', () => setScanMode('barcode'));
+      document.getElementById('startBarcodeBtn').addEventListener('click', startBarcodeScanner);
+      document.getElementById('stopBarcodeBtn').addEventListener('click', stopBarcodeScanner);
+      document.getElementById('lookupBarcodeBtn').addEventListener('click', () => {
+        lookupBarcodeProduct(document.getElementById('manualBarcodeInput').value);
+      });
+      document.getElementById('manualBarcodeInput').addEventListener('keydown', e => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          lookupBarcodeProduct(e.target.value);
+        }
       });
       document.getElementById('clearTextMealBtn').addEventListener('click', () => {
         document.getElementById('textMealInput').value = '';
@@ -2513,7 +2815,7 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
         db.sharedApi.model = document.getElementById('modelSelect').value;
         saveDB();
         updateApiStatusBadge();
-        if (!silent) showToast(db.sharedApi.apiKey ? 'Shared Gemini API saved for all users!' : 'Switched to Demo Mode');
+        if (!silent) showToast(db.sharedApi.apiKey ? 'Shared AI settings saved for all users!' : 'Switched to Demo Mode');
       }
       document.getElementById('toggleKeyVisBtn').addEventListener('click', () => {
         const inp = document.getElementById('apiKeyInput');
