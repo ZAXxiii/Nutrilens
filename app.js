@@ -607,6 +607,8 @@
       let showWeekOverview = false;
       let libraryFilter = 'all';
       let scanMode = 'photo';
+      let ringShowEaten = false;
+      const collapsedSlots = new Set();
       let currentImageBase64 = null;
       let currentImageMime = 'image/jpeg';
       let currentImageDataUrl = null;
@@ -796,6 +798,7 @@
         if (tab === 'settings') renderSettings();
         if (tab === 'account') renderAccount();
         if (tab === 'admin') renderAdminPanel();
+        updateStickyMacroBarVisibility();
         if (window.lucide) lucide.createIcons();
       }
 
@@ -901,9 +904,16 @@
         const fTarget = Math.max(1, Number(data.settings.fatTarget) || 65);
 
         const diff = target - totals.calories;
-        document.getElementById('calRemainingVal').textContent = Math.abs(Math.round(diff)).toLocaleString();
-        document.getElementById('calRemainingLabel').textContent = diff >= 0 ? 'kcal left' : 'kcal over';
-        document.getElementById('calConsumedSub').textContent = `${Math.round(totals.calories).toLocaleString()} / ${target.toLocaleString()}`;
+        const pctNum = Math.round((totals.calories / target) * 100);
+        if (ringShowEaten) {
+          document.getElementById('calRemainingVal').textContent = Math.round(totals.calories).toLocaleString();
+          document.getElementById('calRemainingLabel').textContent = 'kcal eaten';
+          document.getElementById('calConsumedSub').textContent = `${pctNum}% of ${target.toLocaleString()}`;
+        } else {
+          document.getElementById('calRemainingVal').textContent = Math.abs(Math.round(diff)).toLocaleString();
+          document.getElementById('calRemainingLabel').textContent = diff >= 0 ? 'kcal left' : 'kcal over';
+          document.getElementById('calConsumedSub').textContent = `${Math.round(totals.calories).toLocaleString()} / ${target.toLocaleString()}`;
+        }
         document.getElementById('statTarget').textContent = target.toLocaleString();
         document.getElementById('statEaten').textContent = Math.round(totals.calories).toLocaleString();
         document.getElementById('statFiber').textContent = `${Math.round(totals.fiber)}g`;
@@ -914,6 +924,14 @@
         ring.style.strokeDashoffset = String(circumference * (1 - pct));
         ring.setAttribute('stroke', totals.calories > target ? '#e11d48' : '#059669');
 
+        // Goal-hit highlights (#6)
+        const calHit = totals.calories >= target * 0.9 && totals.calories <= target * 1.05;
+        const proHit = totals.protein >= pTarget;
+        const heroCard = document.getElementById('todayHeroCard');
+        if (heroCard) heroCard.classList.toggle('goal-hit-glow', calHit || proHit);
+        const proBadge = document.getElementById('proteinGoalHitBadge');
+        if (proBadge) proBadge.classList.toggle('hidden', !proHit);
+
         document.getElementById('macroProteinLabel').textContent = `${Math.round(totals.protein)} / ${pTarget}g`;
         document.getElementById('macroProteinBar').style.width = `${Math.min(100, (totals.protein / pTarget) * 100)}%`;
         document.getElementById('macroCarbsLabel').textContent = `${Math.round(totals.carbs)} / ${cTarget}g`;
@@ -921,9 +939,31 @@
         document.getElementById('macroFatLabel').textContent = `${Math.round(totals.fat)} / ${fTarget}g`;
         document.getElementById('macroFatBar').style.width = `${Math.min(100, (totals.fat / fTarget) * 100)}%`;
 
-        // Water
+        // Update Sticky Macro Mini-Bar (#4)
+        const stickyCal = document.getElementById('stickyCalPill');
+        const stickyPro = document.getElementById('stickyProPill');
+        const stickyCf = document.getElementById('stickyCfPill');
+        if (stickyCal) {
+          stickyCal.textContent = diff >= 0 ? `${Math.round(diff).toLocaleString()} kcal left` : `${Math.abs(Math.round(diff)).toLocaleString()} kcal over`;
+          stickyCal.className = `font-extrabold whitespace-nowrap tabular-nums ${diff >= 0 ? 'text-emerald-700' : 'text-rose-600'}`;
+        }
+        if (stickyPro) {
+          const proLeft = Math.round(pTarget - totals.protein);
+          stickyPro.textContent = proLeft <= 0 ? '✓ Protein hit' : `${proLeft}g P left`;
+          stickyPro.className = `font-bold whitespace-nowrap tabular-nums ${proLeft <= 0 ? 'text-emerald-700' : 'text-sky-700'}`;
+        }
+        if (stickyCf) {
+          stickyCf.textContent = `C ${Math.round(totals.carbs)}g · F ${Math.round(totals.fat)}g`;
+        }
+
+        // Water + Goal-Hit Glow
         const wTarget = Math.max(1, Number(data.settings.waterTarget) || 8);
         const wCount = data.waterByDate[selectedDate] || 0;
+        const wHit = wCount >= wTarget;
+        const hydCard = document.getElementById('todayHydrationCard');
+        if (hydCard) hydCard.classList.toggle('water-hit-glow', wHit);
+        const wBadge = document.getElementById('waterGoalHitBadge');
+        if (wBadge) wBadge.classList.toggle('hidden', !wHit);
         document.getElementById('waterCountText').textContent = `${wCount} of ${wTarget} glasses (250ml)`;
         const grid = document.getElementById('waterGlassesGrid');
         grid.innerHTML = '';
@@ -931,7 +971,7 @@
           const filled = i < wCount;
           const b = document.createElement('button');
           b.type = 'button';
-          b.className = `h-8 rounded-lg transition-all border ${filled ? 'bg-sky-500 border-sky-600 shadow-sm' : 'bg-slate-100 border-slate-200 hover:bg-sky-50'}`;
+          b.className = `h-7 rounded-lg transition-all border ${filled ? 'bg-sky-500 border-sky-600 shadow-sm' : 'bg-slate-100 border-slate-200 hover:bg-sky-50'}`;
           b.title = `Set water to ${i + 1} glasses`;
           b.addEventListener('click', () => {
             data.waterByDate[selectedDate] = (i + 1 === wCount) ? i : i + 1;
@@ -941,56 +981,102 @@
           grid.appendChild(b);
         }
 
-        // Meal slots
+        // Collapsible Meal Slots with Subtotals & One-Tap Log Again (#3 & #6)
         const container = document.getElementById('mealSlotsContainer');
         container.innerHTML = '';
         SLOTS.forEach(slot => {
           const items = dayLogs.filter(m => m.slot === slot.key);
           const slotCal = items.reduce((s, m) => s + (Number(m.calories) || 0), 0);
+          const slotPro = items.reduce((s, m) => s + (Number(m.protein) || 0), 0);
+          const isCollapsed = collapsedSlots.has(slot.key);
           const card = document.createElement('div');
           card.className = 'card p-4 sm:p-5';
           const itemsHtml = items.length ? items.map(m => `
-            <div class="flex items-center justify-between gap-3 py-2.5 border-t border-slate-100 first:border-t-0">
+            <div class="flex items-center justify-between gap-2.5 py-2.5 border-t border-slate-100 first:border-t-0">
               <div class="flex items-center gap-3 min-w-0">
-                ${m.image ? `<img src="${escapeHtml(m.image)}" alt="${escapeHtml(m.name)}" class="w-11 h-11 rounded-xl object-cover shrink-0 border border-slate-100" />` : `<div class="w-11 h-11 rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center shrink-0"><i data-lucide="utensils" class="w-4 h-4"></i></div>`}
+                ${m.image ? `<img src="${escapeHtml(m.image)}" alt="${escapeHtml(m.name)}" class="w-10 h-10 rounded-xl object-cover shrink-0 border border-slate-100" />` : `<div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center shrink-0"><i data-lucide="utensils" class="w-4 h-4"></i></div>`}
                 <div class="min-w-0">
                   <div class="text-sm font-semibold text-slate-900 truncate flex items-center gap-1.5">
                     ${escapeHtml(m.name)}
                     ${m.source === 'ai' ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 shrink-0">Scanned</span>` : ''}
                   </div>
-                  <div class="text-[11px] text-slate-500 mt-0.5">${escapeHtml(m.serving || '1 serving')} • P ${m.protein || 0}g · C ${m.carbs || 0}g · F ${m.fat || 0}g</div>
+                  <div class="flex flex-wrap items-center gap-1 mt-0.5 text-[10px] font-semibold">
+                    <span class="text-slate-500 truncate max-w-[120px]">${escapeHtml(m.serving || '1 serving')}</span>
+                    <span class="px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 tabular-nums">P ${Math.round(m.protein || 0)}g</span>
+                    <span class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 tabular-nums">C ${Math.round(m.carbs || 0)}g</span>
+                    <span class="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 tabular-nums">F ${Math.round(m.fat || 0)}g</span>
+                  </div>
                 </div>
               </div>
-              <div class="flex items-center gap-2 shrink-0">
-                <span class="text-sm font-extrabold text-slate-800 tabular-nums">${Math.round(m.calories)}</span>
+              <div class="flex items-center gap-1 shrink-0">
+                <span class="text-sm font-extrabold text-slate-800 tabular-nums mr-1">${Math.round(m.calories)}</span>
+                <button data-dup-log="${m.id}" class="p-1.5 rounded-lg hover:bg-emerald-50 text-slate-400 hover:text-emerald-700" title="Log again"><i data-lucide="copy-plus" class="w-3.5 h-3.5"></i></button>
                 <button data-edit-log="${m.id}" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-700" title="Edit meal"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
                 <button data-del-log="${m.id}" class="p-1.5 rounded-lg hover:bg-rose-50 text-slate-400 hover:text-rose-600" title="Delete meal"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
               </div>
             </div>
-          `).join('') : `<div class="py-3 text-xs text-slate-400 flex items-center justify-between"><span>No meals logged yet</span></div>`;
+          `).join('') : `
+            <div class="py-3 px-3 rounded-xl bg-slate-50/70 border border-dashed border-slate-200 flex items-center justify-between gap-2 text-xs text-slate-500">
+              <span>Nothing logged for ${slot.label.toLowerCase()} yet</span>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" data-scan-slot="${slot.key}" class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-emerald-300 text-[11px] font-bold text-slate-700">Scan</button>
+                <button type="button" data-add-slot="${slot.key}" class="px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-[11px] font-bold text-white">+ Log</button>
+              </div>
+            </div>
+          `;
 
           card.innerHTML = `
-            <div class="flex items-center justify-between mb-2">
-              <div class="flex items-center gap-2.5">
-                <span class="w-8 h-8 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center">
+            <div class="flex items-center justify-between gap-2 ${isCollapsed ? '' : 'mb-2.5'}">
+              <button type="button" data-toggle-slot="${slot.key}" class="flex items-center gap-2.5 min-w-0 flex-1 text-left group">
+                <span class="w-8 h-8 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
                   <i data-lucide="${slot.icon}" class="w-4 h-4"></i>
                 </span>
-                <div>
-                  <div class="text-sm font-bold text-slate-900">${slot.label}</div>
-                  <div class="text-[11px] font-semibold text-slate-500 tabular-nums">${Math.round(slotCal)} kcal</div>
+                <div class="min-w-0">
+                  <div class="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                    <span>${slot.label}</span>
+                    ${items.length ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-500">${items.length}</span>` : ''}
+                  </div>
+                  <div class="text-[11px] font-semibold text-slate-500 tabular-nums">${Math.round(slotCal)} kcal • ${Math.round(slotPro)}g P</div>
                 </div>
-              </div>
-              <button data-add-slot="${slot.key}" class="px-3 py-1.5 rounded-full bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 text-slate-700 text-xs font-semibold flex items-center gap-1 transition-colors">
+                <i data-lucide="${isCollapsed ? 'chevron-right' : 'chevron-down'}" class="w-4 h-4 text-slate-400 group-hover:text-slate-600 ml-1 shrink-0"></i>
+              </button>
+              <button data-add-slot="${slot.key}" class="px-3 py-1.5 rounded-full bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 text-slate-700 text-xs font-semibold flex items-center gap-1 transition-colors shrink-0">
                 <i data-lucide="plus" class="w-3.5 h-3.5"></i> Add
               </button>
             </div>
-            <div>${itemsHtml}</div>
+            <div class="${isCollapsed ? 'hidden' : ''}">${itemsHtml}</div>
           `;
           container.appendChild(card);
         });
 
+        container.querySelectorAll('[data-toggle-slot]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const key = btn.dataset.toggleSlot;
+            if (collapsedSlots.has(key)) collapsedSlots.delete(key);
+            else collapsedSlots.add(key);
+            renderToday();
+          });
+        });
         container.querySelectorAll('[data-add-slot]').forEach(btn => {
           btn.addEventListener('click', () => openMealModal('log', btn.dataset.addSlot));
+        });
+        container.querySelectorAll('[data-scan-slot]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const sel = document.getElementById('resSlotSelect');
+            if (data.ui) data.ui.lastScanSlot = btn.dataset.scanSlot;
+            if (sel) sel.value = btn.dataset.scanSlot;
+            switchTab('scan');
+          });
+        });
+        container.querySelectorAll('[data-dup-log]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const orig = data.logs.find(m => m.id === btn.dataset.dupLog);
+            if (!orig) return;
+            data.logs.push({ ...orig, id: uid('log'), date: selectedDate });
+            saveDB();
+            renderToday();
+            showToast(`Logged "${orig.name}" again!`);
+          });
         });
         container.querySelectorAll('[data-del-log]').forEach(btn => {
           btn.addEventListener('click', () => {
@@ -2189,6 +2275,8 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
         document.getElementById('habitsWaterSummary').textContent = `${wCount} of ${wTarget} glasses (${wLiters}L / ${wGoalLiters}L)`;
         document.getElementById('habitsWaterGoalVal').textContent = `${wTarget} gl`;
         document.getElementById('habitsWaterBar').style.width = `${wPct}%`;
+        const habHydCard = document.getElementById('habitsHydrationCard');
+        if (habHydCard) habHydCard.classList.toggle('water-hit-glow', wCount >= wTarget);
         document.getElementById('habitsWaterStreak').textContent = wStreak > 0 ? `🔥 ${wStreak}d streak` : '0d streak';
 
         const wGrid = document.getElementById('habitsWaterGrid');
@@ -2925,6 +3013,20 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
       });
       document.getElementById('apiStatusBtn').addEventListener('click', () => switchTab(isAdminSession() ? 'admin' : 'account'));
       document.getElementById('heroScanBtn').addEventListener('click', () => switchTab('scan'));
+      document.getElementById('calorieRingToggle').addEventListener('click', () => {
+        ringShowEaten = !ringShowEaten;
+        renderToday();
+      });
+      document.getElementById('stickyQuickAddBtn').addEventListener('click', () => openMealModal('log', 'lunch'));
+
+      function updateStickyMacroBarVisibility() {
+        const bar = document.getElementById('stickyMacroBar');
+        if (!bar) return;
+        const show = (activeTab === 'today' || activeTab === 'planner') && window.scrollY > 200;
+        bar.classList.toggle('bar-visible', show);
+        bar.classList.toggle('bar-hidden', !show);
+      }
+      window.addEventListener('scroll', updateStickyMacroBarVisibility, { passive: true });
       document.getElementById('goToApiBtn').addEventListener('click', () => switchTab(isAdminSession() ? 'admin' : 'settings'));
       document.getElementById('themeToggleBtn').addEventListener('click', () => {
         applyTheme(document.documentElement.classList.contains('dark') ? 'light' : 'dark', true);
