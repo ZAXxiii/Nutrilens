@@ -71,6 +71,68 @@
       ];
 
       const DEFAULT_LIBRARY = [];
+      const THEME_STORAGE_KEY = 'nutrilens_theme_mode';
+
+      // Per-base nutrition database for Auto-Calculated Custom Meals
+      const HOME_INGREDIENT_DB = [
+        { name: 'Paneer', base: 100, unit: 'g', cal: 265, p: 18, c: 3.5, f: 20, fib: 0, cat: 'Dairy & Protein' },
+        { name: 'Soya chunks (dry)', base: 100, unit: 'g', cal: 345, p: 52, c: 33, f: 0.5, fib: 13, cat: 'Dairy & Protein' },
+        { name: 'Whole egg', base: 1, unit: 'pcs', cal: 72, p: 6.3, c: 0.4, f: 5, fib: 0, cat: 'Dairy & Protein' },
+        { name: 'Egg white', base: 1, unit: 'pcs', cal: 17, p: 3.6, c: 0.2, f: 0, fib: 0, cat: 'Dairy & Protein' },
+        { name: 'Chicken breast', base: 100, unit: 'g', cal: 165, p: 31, c: 0, f: 3.6, fib: 0, cat: 'Dairy & Protein' },
+        { name: 'Curd (dahi)', base: 100, unit: 'g', cal: 62, p: 3.5, c: 4.5, f: 3.3, fib: 0, cat: 'Dairy & Protein' },
+        { name: 'Milk (full cream)', base: 100, unit: 'ml', cal: 64, p: 3.2, c: 4.8, f: 3.6, fib: 0, cat: 'Dairy & Protein' },
+        { name: 'Milk (toned)', base: 100, unit: 'ml', cal: 58, p: 3, c: 4.7, f: 3, fib: 0, cat: 'Dairy & Protein' },
+        { name: 'Cheese slice', base: 1, unit: 'pcs', cal: 66, p: 4, c: 1, f: 5, fib: 0, cat: 'Dairy & Protein' },
+        { name: 'Whey protein', base: 1, unit: 'scoop', cal: 120, p: 24, c: 3, f: 1.5, fib: 0, cat: 'Dairy & Protein' },
+        { name: 'Rolled oats', base: 100, unit: 'g', cal: 380, p: 13.5, c: 67, f: 6.5, fib: 10, cat: 'Grains & Pulses' },
+        { name: 'Whole wheat roti', base: 1, unit: 'pcs', cal: 85, p: 3, c: 16, f: 1, fib: 2.5, cat: 'Grains & Pulses' },
+        { name: 'Whole wheat atta', base: 100, unit: 'g', cal: 340, p: 12, c: 70, f: 2, fib: 11, cat: 'Grains & Pulses' },
+        { name: 'Cooked rice', base: 100, unit: 'g', cal: 130, p: 2.7, c: 28, f: 0.3, fib: 0.4, cat: 'Grains & Pulses' },
+        { name: 'Cooked yellow dal', base: 100, unit: 'g', cal: 105, p: 6.5, c: 17, f: 1.2, fib: 4, cat: 'Grains & Pulses' },
+        { name: 'Bread slice', base: 1, unit: 'pcs', cal: 70, p: 2.5, c: 13, f: 1, fib: 1, cat: 'Grains & Pulses' },
+        { name: 'Poha (dry)', base: 100, unit: 'g', cal: 360, p: 6.5, c: 77, f: 1.2, fib: 2.5, cat: 'Grains & Pulses' },
+        { name: 'Roasted chana', base: 100, unit: 'g', cal: 365, p: 22, c: 58, f: 5, fib: 16, cat: 'Grains & Pulses' },
+        { name: 'Moong sprouts', base: 100, unit: 'g', cal: 105, p: 7.5, c: 19, f: 0.4, fib: 7.5, cat: 'Produce' },
+        { name: 'Banana', base: 1, unit: 'pcs', cal: 105, p: 1.3, c: 27, f: 0.3, fib: 3, cat: 'Produce' },
+        { name: 'Boiled potato', base: 100, unit: 'g', cal: 87, p: 2, c: 20, f: 0.1, fib: 1.8, cat: 'Produce' },
+        { name: 'Onion', base: 1, unit: 'pcs', cal: 28, p: 0.8, c: 6.5, f: 0.1, fib: 1.2, cat: 'Produce' },
+        { name: 'Tomato', base: 1, unit: 'pcs', cal: 18, p: 0.9, c: 3.9, f: 0.2, fib: 1.2, cat: 'Produce' },
+        { name: 'Cucumber', base: 1, unit: 'pcs', cal: 24, p: 1, c: 5.5, f: 0.2, fib: 1, cat: 'Produce' },
+        { name: 'Peanut butter', base: 1, unit: 'tbsp', cal: 96, p: 4, c: 3, f: 8, fib: 1, cat: 'Pantry & Spices' },
+        { name: 'Roasted peanuts', base: 100, unit: 'g', cal: 570, p: 25, c: 18, f: 49, fib: 8, cat: 'Pantry & Spices' },
+        { name: 'Almonds', base: 100, unit: 'g', cal: 580, p: 21, c: 22, f: 50, fib: 12, cat: 'Pantry & Spices' },
+        { name: 'Butter', base: 1, unit: 'tsp', cal: 36, p: 0, c: 0, f: 4, fib: 0, cat: 'Dairy & Protein' },
+        { name: 'Ghee', base: 1, unit: 'tsp', cal: 45, p: 0, c: 0, f: 5, fib: 0, cat: 'Dairy & Protein' },
+        { name: 'Cooking oil', base: 1, unit: 'tsp', cal: 45, p: 0, c: 0, f: 5, fib: 0, cat: 'Pantry & Spices' },
+        { name: 'Honey / Sugar', base: 1, unit: 'tsp', cal: 21, p: 0, c: 5.5, f: 0, fib: 0, cat: 'Pantry & Spices' }
+      ];
+
+      function applyTheme(mode, persist = false) {
+        const isDark = mode === 'dark';
+        document.documentElement.classList.toggle('dark', isDark);
+        try { localStorage.setItem(THEME_STORAGE_KEY, isDark ? 'dark' : 'light'); } catch (e) {}
+        const hdrBtn = document.getElementById('themeToggleBtn');
+        if (hdrBtn) {
+          hdrBtn.innerHTML = `<i data-lucide="${isDark ? 'sun' : 'moon'}" class="w-4 h-4"></i>`;
+          hdrBtn.title = isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode';
+        }
+        const accBtn = document.getElementById('accountThemeToggleBtn');
+        if (accBtn) {
+          accBtn.innerHTML = `<i data-lucide="${isDark ? 'sun' : 'moon'}" class="w-3.5 h-3.5"></i> <span id="accountThemeLabel">${isDark ? 'Light Mode' : 'Dark Mode'}</span>`;
+        }
+        if (persist && getLoggedInUser()) {
+          const d = getUserData();
+          if (!d.ui) d.ui = {};
+          d.ui.theme = isDark ? 'dark' : 'light';
+          saveDB();
+        }
+        if (window.lucide) lucide.createIcons();
+      }
+      try {
+        const savedTheme = localStorage.getItem(THEME_STORAGE_KEY);
+        if (savedTheme === 'dark') document.documentElement.classList.add('dark');
+      } catch (e) {}
 
       const MEAL_CATEGORIES = [
         { key: 'high-protein', label: 'High Protein', subtitle: '29g–37g protein · simple 1-pan or no-cook home meals', badge: 'bg-sky-100 text-sky-800', dot: 'bg-sky-500' },
@@ -579,7 +641,7 @@
 
         let hasUsers = !CLOUD_ENABLED && db.users.length > 0;
         if (CLOUD_ENABLED) {
-          document.getElementById('authSubtitle').textContent = 'Smart AI calorie tracker, macro planner & daily nutrition log';
+          document.getElementById('authSubtitle').textContent = 'Smart calorie tracker, macro planner & daily nutrition log';
           try {
             const res = await sbRpc('nl_auth_status');
             hasUsers = !!res?.has_users;
@@ -599,11 +661,11 @@
         }
 
         if (!hasUsers) {
-          document.getElementById('authSubtitle').textContent = 'Smart AI calorie tracker, macro planner & daily nutrition log';
+          document.getElementById('authSubtitle').textContent = 'Smart calorie tracker, macro planner & daily nutrition log';
           document.getElementById('adminSetupCard').classList.remove('hidden');
           document.getElementById('usernameLoginCard').classList.add('hidden');
         } else {
-          document.getElementById('authSubtitle').textContent = 'Smart AI calorie tracker, macro planner & daily nutrition log';
+          document.getElementById('authSubtitle').textContent = 'Smart calorie tracker, macro planner & daily nutrition log';
           document.getElementById('adminSetupCard').classList.add('hidden');
           document.getElementById('usernameLoginCard').classList.remove('hidden');
           document.getElementById('loginUsernameInput').value = '';
@@ -634,6 +696,8 @@
         if (activeTab === 'admin' && !isAdminSession()) activeTab = 'today';
         showWeekOverview = !!data.ui?.showWeekOverview;
         libraryFilter = data.ui?.libraryFilter || 'all';
+        if (data.ui?.theme) applyTheme(data.ui.theme, false);
+        else applyTheme(document.documentElement.classList.contains('dark') ? 'dark' : 'light', false);
         scanMode = data.ui?.scanMode || 'photo';
 
         // Clear any leftover scan preview from previous user
@@ -680,7 +744,7 @@
         const btn = document.getElementById('apiStatusBtn');
         if (CLOUD_ENABLED || (db.sharedApi?.apiKey && db.sharedApi.apiKey.trim().length > 10)) {
           dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
-          txt.textContent = CLOUD_ENABLED ? 'Cloud AI Live' : 'AI Live';
+          txt.textContent = CLOUD_ENABLED ? 'Cloud Connected' : 'Live';
           btn.className = 'px-2.5 py-1.5 rounded-full text-xs font-semibold border border-emerald-200 bg-emerald-50 text-emerald-800 transition-all flex items-center gap-1.5';
         } else {
           dot.className = 'w-2 h-2 rounded-full bg-amber-500';
@@ -698,7 +762,7 @@
         data.ui.activeTab = tab;
         saveDB();
 
-        ['today', 'scan', 'insights', 'planner', 'grocery', 'settings', 'admin'].forEach(t => {
+        ['today', 'scan', 'insights', 'planner', 'grocery', 'settings', 'account', 'admin'].forEach(t => {
           const sec = document.getElementById(`view-${t}`);
           if (sec) sec.classList.toggle('hidden', t !== tab);
         });
@@ -716,6 +780,7 @@
         if (tab === 'planner') renderPlanner();
         if (tab === 'grocery') renderGrocery();
         if (tab === 'settings') renderSettings();
+        if (tab === 'account') renderAccount();
         if (tab === 'admin') renderAdminPanel();
         if (window.lucide) lucide.createIcons();
       }
@@ -877,7 +942,7 @@
                 <div class="min-w-0">
                   <div class="text-sm font-semibold text-slate-900 truncate flex items-center gap-1.5">
                     ${escapeHtml(m.name)}
-                    ${m.source === 'ai' ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 shrink-0">AI</span>` : ''}
+                    ${m.source === 'ai' ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 shrink-0">Scanned</span>` : ''}
                   </div>
                   <div class="text-[11px] text-slate-500 mt-0.5">${escapeHtml(m.serving || '1 serving')} • P ${m.protein || 0}g · C ${m.carbs || 0}g · F ${m.fat || 0}g</div>
                 </div>
@@ -1305,7 +1370,7 @@
         reader.readAsDataURL(file);
       }
 
-      function displayScanResult(data, sourceLabel = 'NutriLens AI') {
+      function displayScanResult(data, sourceLabel = 'NutriLens') {
         baseScanResult = JSON.parse(JSON.stringify(data));
         currentMultiplier = 1;
         document.getElementById('scanEmptyResult').classList.add('hidden');
@@ -1584,11 +1649,11 @@
               })
             });
             const data = await res.json().catch(() => ({}));
-            if (!res.ok) throw new Error(data?.error || `Cloud AI error (${res.status})`);
+            if (!res.ok) throw new Error(data?.error || `Analysis error (${res.status})`);
             const parsed = data.meal;
-            if (!parsed) throw new Error('Empty response from AI server.');
+            if (!parsed) throw new Error('Empty response from analysis server.');
             parsed.image = isTextOnly ? undefined : currentImageDataUrl;
-            displayScanResult(parsed, 'NutriLens AI');
+            displayScanResult(parsed, 'NutriLens');
             showToast('Meal analyzed successfully!');
           } catch (err) {
             errBox.textContent = `Could not analyze meal: ${err.message}`;
@@ -1611,13 +1676,13 @@
               btn.disabled = false;
               btnText.textContent = 'Analyze Meal';
               displayScanResult(estimateTextMealLocally(mealDescription), 'Demo Mode');
-              showToast('Demo estimate ready — Admin can add an AI API key for live scans', 'info');
+              showToast('Demo estimate ready — Admin can enable live scanning in Goals', 'info');
             }, 400);
             return;
           }
           errBox.textContent = isAdminSession()
-            ? 'Configure your shared AI API key in "Goals" (or Supabase Edge Function Secret) to analyze meal photos.'
-            : 'Ask your Admin to configure the shared AI API key for meal photo analysis.';
+            ? 'Configure your shared Gemini API key in "Goals" (or Supabase Edge Function Secret) to analyze meal photos.'
+            : 'Ask your Admin to enable live meal photo analysis in settings.';
           errBox.classList.remove('hidden');
           return;
         }
@@ -1696,18 +1761,18 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
             if (!isModelIssue) throw lastErr;
           }
 
-          if (!json) throw lastErr || new Error('Could not reach AI service.');
+          if (!json) throw lastErr || new Error('Could not reach meal analysis service.');
           if (usedModel !== db.sharedApi.model) {
             db.sharedApi.model = usedModel;
             saveDB();
           }
 
           const text = json?.candidates?.[0]?.content?.parts?.[0]?.text;
-          if (!text) throw new Error('AI returned an empty response.');
+          if (!text) throw new Error('Meal analyzer returned an empty response.');
           const cleanText = text.replace(/```json|```/g, '').trim();
           const parsed = JSON.parse(cleanText);
           parsed.image = isTextOnly ? undefined : currentImageDataUrl;
-          displayScanResult(parsed, 'NutriLens AI');
+          displayScanResult(parsed, 'NutriLens');
           showToast('Meal analyzed successfully!');
         } catch (err) {
           errBox.textContent = `Could not analyze meal: ${err.message}.`;
@@ -2094,25 +2159,34 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
         if (window.lucide) lucide.createIcons();
       }
 
-      // ==================== SETTINGS ====================
+      // ==================== GOALS & ACCOUNT ====================
+      function renderAccount() {
+        const u = getViewingUser() || getLoggedInUser();
+        const isAdmin = isAdminSession();
+        if (u) {
+          const av = document.getElementById('accountAvatar');
+          av.textContent = (u.name || 'U').trim().charAt(0).toUpperCase();
+          av.style.background = u.color || '#059669';
+          document.getElementById('accountUserName').textContent = u.name || 'User';
+          document.getElementById('accountRoleBadge').textContent = u.role === 'admin' ? 'Admin' : 'Member';
+        }
+        const notice = document.getElementById('userApiNotice');
+        if (notice) {
+          notice.classList.toggle('hidden', isAdmin);
+          if (!isAdmin) {
+            const hasKey = CLOUD_ENABLED || !!(db.sharedApi?.apiKey && db.sharedApi.apiKey.trim().length > 10);
+            document.getElementById('userApiNoticeTitle').textContent = hasKey ? 'Meal Scanner Connected' : 'Running in Demo Mode';
+            document.getElementById('userApiNoticeText').textContent = hasKey
+              ? 'Your Admin has enabled live meal photo and text scanning for your account.'
+              : 'Ask your Admin to enable live photo scanning in settings.';
+          }
+        }
+        applyTheme(document.documentElement.classList.contains('dark') ? 'dark' : 'light', false);
+      }
+
       function renderSettings() {
         const data = getUserData();
         const s = data.settings;
-        const isAdmin = isAdminSession();
-
-        document.getElementById('adminApiBox').classList.toggle('hidden', !isAdmin);
-        document.getElementById('userApiNotice').classList.toggle('hidden', isAdmin);
-
-        if (isAdmin) {
-          document.getElementById('apiKeyInput').value = db.sharedApi?.apiKey || '';
-          document.getElementById('modelSelect').value = db.sharedApi?.model || 'gemini-3.8-flash';
-        } else {
-          const hasKey = !!(db.sharedApi?.apiKey && db.sharedApi.apiKey.trim().length > 10);
-          document.getElementById('userApiNoticeTitle').textContent = hasKey ? 'Shared AI Connected' : 'Running in Demo Mode';
-          document.getElementById('userApiNoticeText').textContent = hasKey
-            ? 'Your Admin has enabled live AI meal analysis for all accounts.'
-            : 'Ask your Admin to add the shared AI API key to unlock live photo analysis.';
-        }
 
         document.getElementById('calcAge').value = s.age || 28;
         document.getElementById('calcSex').value = s.sex || 'male';
@@ -2150,6 +2224,10 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
 
       async function renderAdminPanel() {
         if (!isAdminSession()) return;
+        const apiInp = document.getElementById('apiKeyInput');
+        const modSel = document.getElementById('modelSelect');
+        if (apiInp) apiInp.value = db.sharedApi?.apiKey || '';
+        if (modSel) modSel.value = db.sharedApi?.model || 'gemini-3.8-flash';
         renderColorPicker();
         if (CLOUD_ENABLED && cloudToken) {
           try {
@@ -2235,7 +2313,73 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
       }
 
       // ==================== MEAL MODAL ====================
+      function initHomeIngredientPicker() {
+        const sel = document.getElementById('quickIngSelect');
+        const dl = document.getElementById('homeIngDatalist');
+        if (!sel || sel.options.length > 0) return;
+        sel.innerHTML = HOME_INGREDIENT_DB.map((it, idx) =>
+          `<option value="${idx}">${escapeHtml(it.name)} (${it.cal} kcal / ${it.base}${it.unit})</option>`
+        ).join('');
+        if (dl) {
+          dl.innerHTML = HOME_INGREDIENT_DB.map(it => `<option value="${escapeHtml(it.name)}"></option>`).join('');
+        }
+        const syncUnit = () => {
+          const item = HOME_INGREDIENT_DB[Number(sel.value) || 0];
+          if (!item) return;
+          document.getElementById('quickIngAmt').value = item.base;
+          document.getElementById('quickIngUnit').textContent = item.unit;
+        };
+        sel.addEventListener('change', syncUnit);
+        syncUnit();
+      }
+
+      function recalcCustomMealFromIngredients() {
+        if (document.getElementById('modalMode').value !== 'library') return;
+        const rows = Array.from(document.querySelectorAll('#modalIngredientsRows .ing-row'));
+        let totCal = 0, totPro = 0, totCarb = 0, totFat = 0, totFib = 0, matched = 0;
+        const servingParts = [];
+
+        rows.forEach(row => {
+          const nameVal = (row.querySelector('.ing-name').value || '').trim();
+          const qtyVal = (row.querySelector('.ing-qty').value || '').trim();
+          if (!nameVal) return;
+          servingParts.push(qtyVal ? `${qtyVal} ${nameVal}` : nameVal);
+
+          const lower = nameVal.toLowerCase();
+          const dbItem = HOME_INGREDIENT_DB.find(x =>
+            x.name.toLowerCase() === lower || lower.includes(x.name.toLowerCase()) || x.name.toLowerCase().includes(lower)
+          );
+          if (!dbItem) return;
+
+          const numMatch = qtyVal.match(/(\d+(?:\.\d+)?)/);
+          const amt = numMatch ? Number(numMatch[1]) : dbItem.base;
+          const mult = amt / (dbItem.base || 1);
+          totCal += dbItem.cal * mult;
+          totPro += dbItem.p * mult;
+          totCarb += dbItem.c * mult;
+          totFat += dbItem.f * mult;
+          totFib += dbItem.fib * mult;
+          matched++;
+        });
+
+        const badge = document.getElementById('autoCalcBadge');
+        if (matched > 0) {
+          document.getElementById('modalMealCal').value = Math.round(totCal);
+          document.getElementById('modalMealPro').value = Math.round(totPro);
+          document.getElementById('modalMealCarb').value = Math.round(totCarb);
+          document.getElementById('modalMealFat').value = Math.round(totFat);
+          document.getElementById('modalMealFiber').value = Math.round(totFib);
+          if (servingParts.length) {
+            document.getElementById('modalMealServing').value = servingParts.slice(0, 4).join(' + ');
+          }
+          if (badge) badge.textContent = `Auto-calculated from ${matched} ingredient${matched === 1 ? '' : 's'} (editable above)`;
+        } else if (badge) {
+          badge.textContent = 'Pick home ingredients below to auto-sum calories & macros';
+        }
+      }
+
       function openMealModal(mode = 'log', slot = 'lunch', existing = null) {
+        initHomeIngredientPicker();
         document.getElementById('modalMode').value = mode;
         document.getElementById('modalEditId').value = existing ? existing.id : '';
         document.getElementById('mealModalTitle').textContent =
@@ -2256,8 +2400,9 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
           ingSec.classList.remove('hidden');
           if (catWrap) catWrap.classList.remove('hidden');
           document.getElementById('modalMealCategory').value = existing?.category || 'auto';
-          const list = Array.isArray(existing?.ingredients) && existing.ingredients.length ? existing.ingredients : [['', '', 'Produce']];
-          list.forEach(([n, q, c]) => addIngredientRow(n, q, c));
+          if (Array.isArray(existing?.ingredients) && existing.ingredients.length) {
+            existing.ingredients.forEach(([n, q, c]) => addIngredientRow(n, q, c, false));
+          }
         } else {
           ingSec.classList.add('hidden');
           if (catWrap) catWrap.classList.add('hidden');
@@ -2266,12 +2411,12 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
         if (window.lucide) lucide.createIcons();
       }
 
-      function addIngredientRow(name = '', qty = '', cat = 'Produce') {
+      function addIngredientRow(name = '', qty = '', cat = 'Produce', autoCalc = true) {
         const wrap = document.getElementById('modalIngredientsRows');
         const row = document.createElement('div');
         row.className = 'ing-row grid grid-cols-12 gap-1.5 items-center';
         row.innerHTML = `
-          <input type="text" placeholder="Ingredient" value="${escapeHtml(name)}" class="ing-name col-span-5 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs" />
+          <input type="text" list="homeIngDatalist" placeholder="Ingredient" value="${escapeHtml(name)}" class="ing-name col-span-5 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs" />
           <input type="text" placeholder="Qty (e.g. 100g)" value="${escapeHtml(qty)}" class="ing-qty col-span-3 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs" />
           <select class="ing-cat col-span-3 px-1.5 py-1.5 rounded-lg border border-slate-200 text-[11px] bg-white">
             <option value="Produce" ${cat === 'Produce' ? 'selected' : ''}>Produce</option>
@@ -2283,8 +2428,14 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
             <i data-lucide="x" class="w-3.5 h-3.5"></i>
           </button>
         `;
-        row.querySelector('.ing-del').addEventListener('click', () => row.remove());
+        row.querySelector('.ing-name').addEventListener('input', recalcCustomMealFromIngredients);
+        row.querySelector('.ing-qty').addEventListener('input', recalcCustomMealFromIngredients);
+        row.querySelector('.ing-del').addEventListener('click', () => {
+          row.remove();
+          recalcCustomMealFromIngredients();
+        });
         wrap.appendChild(row);
+        if (autoCalc) recalcCustomMealFromIngredients();
         if (window.lucide) lucide.createIcons();
       }
       function closeMealModal() { document.getElementById('mealModal').classList.add('hidden'); }
@@ -2501,9 +2652,25 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
       document.querySelectorAll('.nav-btn').forEach(btn => {
         btn.addEventListener('click', () => switchTab(btn.dataset.tab));
       });
-      document.getElementById('apiStatusBtn').addEventListener('click', () => switchTab('settings'));
+      document.getElementById('apiStatusBtn').addEventListener('click', () => switchTab(isAdminSession() ? 'admin' : 'account'));
       document.getElementById('heroScanBtn').addEventListener('click', () => switchTab('scan'));
-      document.getElementById('goToApiBtn').addEventListener('click', () => switchTab('settings'));
+      document.getElementById('goToApiBtn').addEventListener('click', () => switchTab(isAdminSession() ? 'admin' : 'settings'));
+      document.getElementById('themeToggleBtn').addEventListener('click', () => {
+        applyTheme(document.documentElement.classList.contains('dark') ? 'light' : 'dark', true);
+      });
+      document.getElementById('accountThemeToggleBtn').addEventListener('click', () => {
+        applyTheme(document.documentElement.classList.contains('dark') ? 'light' : 'dark', true);
+      });
+      document.getElementById('accountSignOutBtn').addEventListener('click', () => {
+        document.getElementById('switchUserBtn').click();
+      });
+      document.getElementById('quickAddIngBtn').addEventListener('click', () => {
+        const sel = document.getElementById('quickIngSelect');
+        const item = HOME_INGREDIENT_DB[Number(sel.value) || 0];
+        if (!item) return;
+        const amt = Number(document.getElementById('quickIngAmt').value) || item.base;
+        addIngredientRow(item.name, `${amt}${item.unit}`, item.cat, true);
+      });
 
       document.getElementById('prevDayBtn').addEventListener('click', () => {
         selectedDate = shiftDate(selectedDate, -1);
@@ -2815,7 +2982,7 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
         db.sharedApi.model = document.getElementById('modelSelect').value;
         saveDB();
         updateApiStatusBadge();
-        if (!silent) showToast(db.sharedApi.apiKey ? 'Shared AI settings saved for all users!' : 'Switched to Demo Mode');
+        if (!silent) showToast(db.sharedApi.apiKey ? 'Shared Gemini API saved for all users!' : 'Switched to Demo Mode');
       }
       document.getElementById('toggleKeyVisBtn').addEventListener('click', () => {
         const inp = document.getElementById('apiKeyInput');
