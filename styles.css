@@ -346,35 +346,73 @@ html.dark .goal-hit-glow {
 }
 
 /* ==================== MODERN GLASS LOGIN & MICRO-INTERACTIONS ==================== */
+/* Independent frosted-glass theme for the Login screen (never inherits inside-app user accent/style) */
+#authScreen {
+  --ac-50: #ecfdf5;
+  --ac-100: #d1fae5;
+  --ac-200: #a7f3d0;
+  --ac-300: #6ee7b7;
+  --ac-500: #14b8a6;
+  --ac-600: #0d9488;
+  --ac-700: #0f766e;
+  --ac-800: #115e59;
+  --ac-900: #134e4a;
+  --ac-rgb: 13, 148, 136;
+  --ac-dark-text: #5eead4;
+  --ac-dark-soft: #99f6e4;
+}
+
 .auth-backdrop {
   background:
-    radial-gradient(circle at 18% 18%, rgba(var(--ac-rgb), 0.24), transparent 46%),
-    radial-gradient(circle at 82% 82%, rgba(var(--ac-rgb), 0.18), transparent 48%),
-    linear-gradient(145deg, #f8fafc 0%, #eef2f6 100%);
+    radial-gradient(circle at 14% 16%, rgba(20, 184, 166, 0.28), transparent 44%),
+    radial-gradient(circle at 86% 20%, rgba(56, 189, 248, 0.24), transparent 42%),
+    radial-gradient(circle at 78% 86%, rgba(16, 185, 129, 0.22), transparent 46%),
+    radial-gradient(circle at 20% 84%, rgba(99, 102, 241, 0.12), transparent 44%),
+    linear-gradient(145deg, #eef6f7 0%, #e6eef4 50%, #eef2f7 100%);
 }
 html.dark .auth-backdrop {
   background:
-    radial-gradient(circle at 18% 18%, rgba(var(--ac-rgb), 0.30), transparent 45%),
-    radial-gradient(circle at 84% 80%, rgba(var(--ac-rgb), 0.20), transparent 48%),
-    linear-gradient(145deg, #070b14 0%, #0f172a 100%);
+    radial-gradient(circle at 16% 18%, rgba(20, 184, 166, 0.30), transparent 44%),
+    radial-gradient(circle at 86% 22%, rgba(56, 189, 248, 0.22), transparent 44%),
+    radial-gradient(circle at 80% 84%, rgba(16, 185, 129, 0.20), transparent 46%),
+    radial-gradient(circle at 18% 82%, rgba(99, 102, 241, 0.16), transparent 46%),
+    linear-gradient(145deg, #060b14 0%, #0b1324 55%, #07111c 100%);
 }
 
 .auth-glass-card {
-  background: rgba(255, 255, 255, 0.84) !important;
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  border: 1px solid rgba(255, 255, 255, 0.72);
-  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.10), 0 1px 0 rgba(255, 255, 255, 0.8) inset;
+  background: rgba(255, 255, 255, 0.68) !important;
+  backdrop-filter: blur(24px) saturate(170%);
+  -webkit-backdrop-filter: blur(24px) saturate(170%);
+  border: 1px solid rgba(255, 255, 255, 0.78) !important;
+  box-shadow:
+    0 24px 56px rgba(15, 23, 42, 0.12),
+    0 1px 0 rgba(255, 255, 255, 0.9) inset,
+    0 -1px 0 rgba(148, 163, 184, 0.12) inset;
 }
 html.dark .auth-glass-card {
-  background: rgba(17, 24, 39, 0.78) !important;
-  border: 1px solid rgba(148, 163, 184, 0.18);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55), 0 1px 0 rgba(255, 255, 255, 0.06) inset;
+  background: rgba(15, 23, 42, 0.62) !important;
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  box-shadow:
+    0 28px 64px rgba(0, 0, 0, 0.58),
+    0 1px 0 rgba(255, 255, 255, 0.10) inset;
+}
+
+#authScreen input[type="text"],
+#authScreen input[type="password"] {
+  background: rgba(255, 255, 255, 0.76) !important;
+  border-color: rgba(148, 163, 184, 0.35) !important;
+}
+html.dark #authScreen input[type="text"],
+html.dark #authScreen input[type="password"] {
+  background: rgba(15, 23, 42, 0.58) !important;
+  border-color: rgba(148, 163, 184, 0.24) !important;
 }
 
 .auth-brand-emblem {
-  background: linear-gradient(135deg, var(--ac-500), var(--ac-800));
-  box-shadow: 0 10px 26px rgba(var(--ac-rgb), 0.38);
+  background: linear-gradient(135deg, #14b8a6, #0f766e);
+  box-shadow: 0 12px 28px rgba(13, 148, 136, 0.38), 0 1px 0 rgba(255, 255, 255, 0.35) inset;
 }
 
 @keyframes authShake {
@@ -450,4 +488,16 @@ html.dark.style-glass .card {
   pointer-events: none;
   z-index: 9999;
   animation: confettiFly 0.82s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Password visibility toggle: prevent active-scale shift & hide native browser reveal icon */
+input[type="password"]::-ms-reveal,
+input[type="password"]::-ms-clear {
+  display: none;
+}
+.pass-toggle-btn {
+  touch-action: manipulation;
+}
+.pass-toggle-btn:active {
+  transform: none !important;
 }

@@ -847,6 +847,8 @@
       async function showAuthScreen() {
         stopCameraStream();
         stopBarcodeScanner();
+        // Keep the login screen isolated from inside-app user card style / text scale
+        document.documentElement.classList.remove('style-compact', 'style-glass', 'text-scale-lg');
         document.getElementById('appShell').classList.add('hidden');
         document.getElementById('authScreen').classList.remove('hidden');
 
@@ -3287,15 +3289,28 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
       }
 
       // Private Username Login
-      document.getElementById('toggleLoginPassBtn').addEventListener('click', () => {
-        const inp = document.getElementById('loginPassInput');
-        const showing = inp.type === 'password';
-        inp.type = showing ? 'text' : 'password';
-        const btn = document.getElementById('toggleLoginPassBtn');
-        btn.innerHTML = `<i data-lucide="${showing ? 'eye-off' : 'eye'}" class="w-4 h-4"></i>`;
-        btn.setAttribute('aria-label', showing ? 'Hide password' : 'Show password');
-        if (window.lucide) lucide.createIcons();
-      });
+      function bindPasswordToggle(btnId, inputId, showLabel, hideLabel) {
+        const btn = document.getElementById(btnId);
+        const inp = document.getElementById(inputId);
+        if (!btn || !inp) return;
+        // Keep focus on the password field so mobile keyboards/autofill don't swallow the tap
+        btn.addEventListener('mousedown', e => e.preventDefault());
+        btn.addEventListener('click', e => {
+          e.preventDefault();
+          const wasFocused = document.activeElement === inp;
+          const pos = inp.selectionStart;
+          const showing = inp.type === 'password';
+          inp.type = showing ? 'text' : 'password';
+          btn.innerHTML = `<i data-lucide="${showing ? 'eye-off' : 'eye'}" class="w-4 h-4 pointer-events-none"></i>`;
+          btn.setAttribute('aria-label', showing ? hideLabel : showLabel);
+          if (window.lucide) lucide.createIcons();
+          if (wasFocused) {
+            inp.focus();
+            try { if (pos !== null) inp.setSelectionRange(pos, pos); } catch (_) {}
+          }
+        });
+      }
+      bindPasswordToggle('toggleLoginPassBtn', 'loginPassInput', 'Show password', 'Hide password');
       document.getElementById('usernameLoginForm').addEventListener('submit', async e => {
         e.preventDefault();
         const err = document.getElementById('loginErrorBox');
@@ -3939,10 +3954,7 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
         updateApiStatusBadge();
         if (!silent) showToast(db.sharedApi.apiKey ? 'Shared Gemini API saved for all users!' : 'Switched to Demo Mode');
       }
-      document.getElementById('toggleKeyVisBtn').addEventListener('click', () => {
-        const inp = document.getElementById('apiKeyInput');
-        inp.type = inp.type === 'password' ? 'text' : 'password';
-      });
+      bindPasswordToggle('toggleKeyVisBtn', 'apiKeyInput', 'Show key', 'Hide key');
       document.getElementById('saveApiBtn').addEventListener('click', () => persistApiFields(false));
       document.getElementById('apiKeyInput').addEventListener('change', () => persistApiFields(true));
       document.getElementById('modelSelect').addEventListener('change', async () => {

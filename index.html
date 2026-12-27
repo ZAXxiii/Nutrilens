@@ -39,7 +39,7 @@
       }
     };
   </script>
-    <link rel="stylesheet" href="styles.css?v=18" />
+    <link rel="stylesheet" href="styles.css?v=20" />
 </head>
 <body class="min-h-screen flex flex-col">
 
@@ -107,9 +107,9 @@
           <div>
             <label for="loginPassInput" class="block text-xs font-semibold text-slate-700 mb-1">Password</label>
             <div class="relative">
-              <input id="loginPassInput" type="password" required autocomplete="current-password" placeholder="Enter your password" class="w-full pl-3.5 pr-10 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
-              <button type="button" id="toggleLoginPassBtn" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700" aria-label="Show password">
-                <i data-lucide="eye" class="w-4 h-4"></i>
+              <input id="loginPassInput" type="password" required autocomplete="current-password" placeholder="Enter your password" class="w-full pl-3.5 pr-11 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              <button type="button" id="toggleLoginPassBtn" tabindex="-1" class="pass-toggle-btn absolute inset-y-0 right-0 z-10 px-3 flex items-center justify-center text-slate-400 hover:text-slate-700 cursor-pointer" aria-label="Show password">
+                <i data-lucide="eye" class="w-4 h-4 pointer-events-none"></i>
               </button>
             </div>
           </div>
@@ -1300,9 +1300,9 @@
             <div class="md:col-span-5">
               <label for="apiKeyInput" class="block text-xs font-semibold text-slate-700 mb-1">Gemini API Key</label>
               <div class="relative">
-                <input id="apiKeyInput" type="password" placeholder="AIza... (or managed in Supabase Secret)" class="w-full pl-3.5 pr-10 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 font-mono" />
-                <button type="button" id="toggleKeyVisBtn" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700" aria-label="Show or hide key">
-                  <i data-lucide="eye" class="w-4 h-4"></i>
+                <input id="apiKeyInput" type="password" placeholder="AIza... (or managed in Supabase Secret)" class="w-full pl-3.5 pr-11 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 font-mono" />
+                <button type="button" id="toggleKeyVisBtn" tabindex="-1" class="pass-toggle-btn absolute inset-y-0 right-0 z-10 px-3 flex items-center justify-center text-slate-400 hover:text-slate-700 cursor-pointer" aria-label="Show or hide key">
+                  <i data-lucide="eye" class="w-4 h-4 pointer-events-none"></i>
                 </button>
               </div>
             </div>
@@ -1677,6 +1677,6 @@
   <div id="toastWrap" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
     <script src="config.js"></script>
-  <script src="app.js?v=18"></script>
+  <script src="app.js?v=20"></script>
 </body>
 </html>
