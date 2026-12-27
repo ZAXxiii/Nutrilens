@@ -4220,7 +4220,79 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
         showToast('Cleared logged meals & water');
       });
 
-      // Admin CRUD events
+      // Admin CRUD events — Live Calorie, Pace & Macro Builder for New Users
+      let newUserCalManualOverride = false;
+      function computeNewUserOnboardingPlan() {
+        const age = Math.max(13, Math.min(95, Number(document.getElementById('newUserAge')?.value) || 25));
+        const sex = document.getElementById('newUserSex')?.value === 'female' ? 'female' : 'male';
+        const height = Math.max(110, Math.min(230, Number(document.getElementById('newUserHeight')?.value) || 173));
+        const weight = Math.max(30, Math.min(250, Number(document.getElementById('newUserWeight')?.value) || 70));
+        const targetWeight = Math.max(30, Math.min(250, Number(document.getElementById('newUserTargetWeight')?.value) || weight));
+        const pace = Math.max(0, Math.min(1.5, Number(document.getElementById('newUserPace')?.value) || 0));
+        const activity = Number(document.getElementById('newUserActivity')?.value) || 1.55;
+        const proteinPerKg = document.getElementById('newUserProteinPerKg')?.value || 'auto';
+        const macroPreset = document.getElementById('newUserMacroPreset')?.value || 'balanced';
+
+        const diff = Number((targetWeight - weight).toFixed(1));
+        const goal = (pace === 0 || Math.abs(diff) < 0.2) ? 'maintain' : (diff < 0 ? 'lose' : 'gain');
+        const bmr = (10 * weight) + (6.25 * height) - (5 * age) + (sex === 'female' ? -161 : 5);
+        const tdee = Math.round(bmr * activity);
+        const dailyDelta = goal === 'maintain' ? 0 : Math.round((diff < 0 ? -1 : 1) * (pace * 7700) / 7);
+        const minSafe = sex === 'female' ? 1200 : 1400;
+        const autoCal = Math.max(minSafe, Math.min(5000, Math.round((tdee + dailyDelta) / 10) * 10));
+
+        const calInput = document.getElementById('newUserCal');
+        const cal = newUserCalManualOverride && calInput
+          ? Math.max(1000, Math.min(6000, Number(calInput.value) || autoCal))
+          : autoCal;
+
+        const estWeeks = (goal === 'maintain' || pace <= 0) ? 12 : Math.max(1, Math.ceil(Math.abs(diff) / pace));
+        const targetDate = shiftDate(getTodayKey(), estWeeks * 7);
+        const waterTarget = Math.max(8, Math.min(14, Math.round((weight * 35) / 250)));
+
+        const tempSettings = { age, sex, height, weight, startWeight: weight, targetWeight, targetDate, activity, goal, macroPreset, proteinPerKg, waterTarget };
+        const macros = computeBodyweightMacros(cal, tempSettings);
+        return {
+          ...tempSettings,
+          calorieTarget: cal,
+          proteinTarget: macros.proteinTarget,
+          carbsTarget: macros.carbsTarget,
+          fatTarget: macros.fatTarget,
+          gPerKg: macros.gPerKg,
+          tdee,
+          estWeeks,
+          pace
+        };
+      }
+
+      function updateNewUserPreview(resetManual = false) {
+        if (resetManual) newUserCalManualOverride = false;
+        const plan = computeNewUserOnboardingPlan();
+        const calInput = document.getElementById('newUserCal');
+        if (calInput && !newUserCalManualOverride) calInput.value = String(plan.calorieTarget);
+        const prev = document.getElementById('newUserMacroPreview');
+        if (prev) {
+          const goalTxt = plan.goal === 'lose'
+            ? `Cut (${plan.pace} kg/wk · ~${plan.estWeeks} wks)`
+            : plan.goal === 'gain'
+              ? `Bulk (${plan.pace} kg/wk · ~${plan.estWeeks} wks)`
+              : 'Maintain';
+          prev.textContent = `${plan.proteinTarget}g P (${plan.gPerKg} g/kg) · ${plan.carbsTarget}g C · ${plan.fatTarget}g F · ${plan.waterTarget} glasses · ${goalTxt}`;
+        }
+      }
+
+      ['newUserAge', 'newUserSex', 'newUserHeight', 'newUserWeight', 'newUserTargetWeight', 'newUserPace', 'newUserActivity', 'newUserProteinPerKg', 'newUserMacroPreset'].forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.addEventListener('input', () => updateNewUserPreview(true));
+        el.addEventListener('change', () => updateNewUserPreview(true));
+      });
+      document.getElementById('newUserCal')?.addEventListener('input', () => {
+        newUserCalManualOverride = true;
+        updateNewUserPreview(false);
+      });
+      updateNewUserPreview(true);
+
       document.getElementById('createUserForm').addEventListener('submit', async e => {
         e.preventDefault();
         if (!isAdminSession()) return;
@@ -4230,7 +4302,6 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
         }
         const name = document.getElementById('newUserName').value.trim();
         const pass = document.getElementById('newUserPass').value;
-        const cal = Math.max(1000, Number(document.getElementById('newUserCal').value) || 2000);
         if (!name || pass.length < 4) {
           showToast('Enter a name and a password of at least 4 characters', 'error');
           return;
@@ -4239,6 +4310,27 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
           showToast('A profile with that name already exists', 'error');
           return;
         }
+        const plan = computeNewUserOnboardingPlan();
+        const initialData = createFreshUserData(plan.calorieTarget);
+        Object.assign(initialData.settings, {
+          calorieTarget: plan.calorieTarget,
+          proteinTarget: plan.proteinTarget,
+          carbsTarget: plan.carbsTarget,
+          fatTarget: plan.fatTarget,
+          waterTarget: plan.waterTarget,
+          age: plan.age,
+          sex: plan.sex,
+          height: plan.height,
+          weight: plan.weight,
+          startWeight: plan.startWeight,
+          targetWeight: plan.targetWeight,
+          targetDate: plan.targetDate,
+          activity: plan.activity,
+          goal: plan.goal,
+          macroPreset: plan.macroPreset,
+          proteinPerKg: plan.proteinPerKg
+        });
+
         if (CLOUD_ENABLED) {
           try {
             await sbRpc('nl_admin_create_user', {
@@ -4246,12 +4338,12 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
               p_name: name,
               p_password: pass,
               p_color: selectedAvatarColor,
-              p_initial_data: createFreshUserData(cal)
+              p_initial_data: initialData
             });
             document.getElementById('createUserForm').reset();
-            document.getElementById('newUserCal').value = '2000';
+            updateNewUserPreview(true);
             renderAdminPanel();
-            showToast(`Created user "${name}" in Cloud DB`);
+            showToast(`Created "${name}" (${plan.calorieTarget} kcal · ${plan.proteinTarget}g P)`);
           } catch (err) {
             showToast(err.message, 'error');
           }
@@ -4267,13 +4359,13 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
           salt,
           passwordHash,
           createdAt: new Date().toISOString(),
-          data: createFreshUserData(cal)
+          data: initialData
         });
         saveDB();
         document.getElementById('createUserForm').reset();
-        document.getElementById('newUserCal').value = '2000';
+        updateNewUserPreview(true);
         renderAdminPanel();
-        showToast(`Created user "${name}"`);
+        showToast(`Created "${name}" (${plan.calorieTarget} kcal · ${plan.proteinTarget}g P)`);
       });
 
       document.getElementById('closeAdminEditBtn').addEventListener('click', () => document.getElementById('adminEditModal').classList.add('hidden'));
