@@ -72,6 +72,17 @@
 
       const DEFAULT_LIBRARY = [];
       const THEME_STORAGE_KEY = 'nutrilens_theme_mode';
+      const ACCENT_STORAGE_KEY = 'nutrilens_accent_v1';
+      const ACCENT_PRESETS = [
+        { id: 'emerald', name: 'Emerald', hex: '#059669' },
+        { id: 'ocean', name: 'Ocean Blue', hex: '#2563eb' },
+        { id: 'violet', name: 'Violet', hex: '#7c3aed' },
+        { id: 'rose', name: 'Rose', hex: '#e11d48' },
+        { id: 'amber', name: 'Sunset Amber', hex: '#d97706' },
+        { id: 'teal', name: 'Teal', hex: '#0d9488' },
+        { id: 'indigo', name: 'Indigo', hex: '#4f46e5' },
+        { id: 'slate', name: 'Graphite', hex: '#334155' }
+      ];
 
       // Per-base nutrition database for Auto-Calculated Custom Meals
       const HOME_INGREDIENT_DB = [
@@ -129,7 +140,90 @@
         }
         if (window.lucide) lucide.createIcons();
       }
+
+      function hexToRgbTuple(hex) {
+        const clean = String(hex || '#059669').replace('#', '').trim();
+        const full = clean.length === 3 ? clean.split('').map(c => c + c).join('') : clean.padEnd(6, '0').slice(0, 6);
+        const n = parseInt(full, 16);
+        if (Number.isNaN(n)) return [5, 150, 105];
+        return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+      }
+      function mixRgb(rgb, target, weight) {
+        const w = Math.max(0, Math.min(1, weight));
+        const r = Math.round(rgb[0] * (1 - w) + target[0] * w);
+        const g = Math.round(rgb[1] * (1 - w) + target[1] * w);
+        const b = Math.round(rgb[2] * (1 - w) + target[2] * w);
+        return `#${[r, g, b].map(v => v.toString(16).padStart(2, '0')).join('')}`;
+      }
+      function getActiveAccentHex() {
+        const rootVal = getComputedStyle(document.documentElement).getPropertyValue('--ac-600').trim();
+        return rootVal || '#059669';
+      }
+      function applyAccentTheme(hexInput, persist = false) {
+        const hex = /^#[0-9a-fA-F]{6}$/.test(String(hexInput || '')) ? String(hexInput).toLowerCase() : '#059669';
+        const rgb = hexToRgbTuple(hex);
+        const root = document.documentElement.style;
+        root.setProperty('--ac-50', mixRgb(rgb, [255, 255, 255], 0.90));
+        root.setProperty('--ac-100', mixRgb(rgb, [255, 255, 255], 0.80));
+        root.setProperty('--ac-200', mixRgb(rgb, [255, 255, 255], 0.62));
+        root.setProperty('--ac-300', mixRgb(rgb, [255, 255, 255], 0.42));
+        root.setProperty('--ac-500', mixRgb(rgb, [255, 255, 255], 0.14));
+        root.setProperty('--ac-600', hex);
+        root.setProperty('--ac-700', mixRgb(rgb, [0, 0, 0], 0.12));
+        root.setProperty('--ac-800', mixRgb(rgb, [0, 0, 0], 0.25));
+        root.setProperty('--ac-900', mixRgb(rgb, [0, 0, 0], 0.38));
+        root.setProperty('--ac-dark-text', mixRgb(rgb, [255, 255, 255], 0.36));
+        root.setProperty('--ac-dark-text-soft', mixRgb(rgb, [255, 255, 255], 0.56));
+        root.setProperty('--ac-rgb', `${rgb[0]}, ${rgb[1]}, ${rgb[2]}`);
+
+        try { localStorage.setItem(ACCENT_STORAGE_KEY, hex); } catch (e) {}
+
+        const matched = ACCENT_PRESETS.find(p => p.hex.toLowerCase() === hex);
+        const nameEl = document.getElementById('accentThemeName');
+        if (nameEl) nameEl.textContent = matched ? matched.name : `Custom (${hex.toUpperCase()})`;
+        const picker = document.getElementById('customAccentColorInput');
+        if (picker) picker.value = hex;
+
+        renderAccentSwatches(hex);
+
+        if (persist && getLoggedInUser()) {
+          const d = getUserData();
+          if (!d.ui) d.ui = {};
+          d.ui.accent = hex;
+          saveDB();
+        }
+        if (activeTab === 'today' && getLoggedInUser()) {
+          const ring = document.getElementById('calorieRing');
+          if (ring && ring.getAttribute('stroke') !== '#e11d48' && ring.getAttribute('stroke') !== '#f59e0b') {
+            ring.setAttribute('stroke', hex);
+          }
+        }
+      }
+      function renderAccentSwatches(currentHex) {
+        const wrap = document.getElementById('accentColorSwatches');
+        if (!wrap) return;
+        const active = String(currentHex || '#059669').toLowerCase();
+        wrap.innerHTML = ACCENT_PRESETS.map(p => {
+          const isSel = p.hex.toLowerCase() === active;
+          return `
+            <button type="button" data-accent-hex="${p.hex}" title="${p.name}" aria-label="${p.name} theme"
+              class="w-8 h-8 rounded-full flex items-center justify-center transition-transform hover:scale-105 ${isSel ? 'ring-2 ring-offset-2 ring-slate-900 scale-105 shadow-md' : 'shadow-sm'}"
+              style="background:${p.hex}">
+              ${isSel ? '<i data-lucide="check" class="w-4 h-4 text-white"></i>' : ''}
+            </button>
+          `;
+        }).join('');
+        wrap.querySelectorAll('[data-accent-hex]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            applyAccentTheme(btn.dataset.accentHex, true);
+            showToast(`Theme changed to ${btn.title}`);
+          });
+        });
+        if (window.lucide) lucide.createIcons();
+      }
       try {
+        const savedAccent = localStorage.getItem(ACCENT_STORAGE_KEY);
+        if (savedAccent) applyAccentTheme(savedAccent, false);
         const savedTheme = localStorage.getItem(THEME_STORAGE_KEY);
         if (savedTheme === 'dark') document.documentElement.classList.add('dark');
       } catch (e) {}
@@ -714,6 +808,7 @@
         libraryFilter = data.ui?.libraryFilter || 'all';
         if (data.ui?.theme) applyTheme(data.ui.theme, false);
         else applyTheme(document.documentElement.classList.contains('dark') ? 'dark' : 'light', false);
+        applyAccentTheme((data.ui && data.ui.accent) || localStorage.getItem(ACCENT_STORAGE_KEY) || '#059669', false);
         scanMode = data.ui?.scanMode || 'photo';
 
         // Clear any leftover scan preview from previous user
@@ -922,7 +1017,9 @@
         const pct = Math.min(1, totals.calories / target);
         const ring = document.getElementById('calorieRing');
         ring.style.strokeDashoffset = String(circumference * (1 - pct));
-        ring.setAttribute('stroke', totals.calories > target ? '#e11d48' : '#059669');
+        const activeAccent = getActiveAccentHex();
+        const overColor = activeAccent.toLowerCase() === '#e11d48' ? '#f59e0b' : '#e11d48';
+        ring.setAttribute('stroke', totals.calories > target ? overColor : activeAccent);
 
         // Goal-hit highlights (#6)
         const calHit = totals.calories >= target * 0.9 && totals.calories <= target * 1.05;
@@ -2394,6 +2491,8 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
           }
         }
         applyTheme(document.documentElement.classList.contains('dark') ? 'dark' : 'light', false);
+        const accData = getUserData();
+        applyAccentTheme((accData.ui && accData.ui.accent) || localStorage.getItem(ACCENT_STORAGE_KEY) || '#059669', false);
       }
 
       function computeBodyweightMacros(calories, settings) {
@@ -3030,6 +3129,13 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
       document.getElementById('goToApiBtn').addEventListener('click', () => switchTab(isAdminSession() ? 'admin' : 'settings'));
       document.getElementById('themeToggleBtn').addEventListener('click', () => {
         applyTheme(document.documentElement.classList.contains('dark') ? 'light' : 'dark', true);
+      });
+      document.getElementById('customAccentColorInput')?.addEventListener('input', e => {
+        applyAccentTheme(e.target.value, false);
+      });
+      document.getElementById('customAccentColorInput')?.addEventListener('change', e => {
+        applyAccentTheme(e.target.value, true);
+        showToast('Custom theme color saved');
       });
       document.getElementById('accountThemeToggleBtn').addEventListener('click', () => {
         applyTheme(document.documentElement.classList.contains('dark') ? 'light' : 'dark', true);
