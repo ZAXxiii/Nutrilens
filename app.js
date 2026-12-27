@@ -2313,77 +2313,186 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
       }
 
       // ==================== MEAL MODAL ====================
-      function initHomeIngredientPicker() {
-        const sel = document.getElementById('quickIngSelect');
-        const dl = document.getElementById('homeIngDatalist');
+      // ---- Dedicated Auto-Calc Recipe Modal ----
+      let recipeCalcItems = [];
+
+      function initRecipeCalcPicker() {
+        const sel = document.getElementById('rcIngSelect');
         if (!sel || sel.options.length > 0) return;
         sel.innerHTML = HOME_INGREDIENT_DB.map((it, idx) =>
-          `<option value="${idx}">${escapeHtml(it.name)} (${it.cal} kcal / ${it.base}${it.unit})</option>`
+          `<option value="${idx}">${escapeHtml(it.name)} — ${it.cal} kcal / ${it.base}${it.unit}</option>`
         ).join('');
-        if (dl) {
-          dl.innerHTML = HOME_INGREDIENT_DB.map(it => `<option value="${escapeHtml(it.name)}"></option>`).join('');
-        }
         const syncUnit = () => {
           const item = HOME_INGREDIENT_DB[Number(sel.value) || 0];
           if (!item) return;
-          document.getElementById('quickIngAmt').value = item.base;
-          document.getElementById('quickIngUnit').textContent = item.unit;
+          document.getElementById('rcIngAmt').value = item.base;
+          document.getElementById('rcIngUnit').textContent = item.unit;
         };
         sel.addEventListener('change', syncUnit);
         syncUnit();
       }
 
-      function recalcCustomMealFromIngredients() {
-        if (document.getElementById('modalMode').value !== 'library') return;
-        const rows = Array.from(document.querySelectorAll('#modalIngredientsRows .ing-row'));
-        let totCal = 0, totPro = 0, totCarb = 0, totFat = 0, totFib = 0, matched = 0;
-        const servingParts = [];
-
-        rows.forEach(row => {
-          const nameVal = (row.querySelector('.ing-name').value || '').trim();
-          const qtyVal = (row.querySelector('.ing-qty').value || '').trim();
-          if (!nameVal) return;
-          servingParts.push(qtyVal ? `${qtyVal} ${nameVal}` : nameVal);
-
-          const lower = nameVal.toLowerCase();
-          const dbItem = HOME_INGREDIENT_DB.find(x =>
-            x.name.toLowerCase() === lower || lower.includes(x.name.toLowerCase()) || x.name.toLowerCase().includes(lower)
-          );
-          if (!dbItem) return;
-
-          const numMatch = qtyVal.match(/(\d+(?:\.\d+)?)/);
-          const amt = numMatch ? Number(numMatch[1]) : dbItem.base;
-          const mult = amt / (dbItem.base || 1);
-          totCal += dbItem.cal * mult;
-          totPro += dbItem.p * mult;
-          totCarb += dbItem.c * mult;
-          totFat += dbItem.f * mult;
-          totFib += dbItem.fib * mult;
-          matched++;
-        });
-
-        const badge = document.getElementById('autoCalcBadge');
-        if (matched > 0) {
-          document.getElementById('modalMealCal').value = Math.round(totCal);
-          document.getElementById('modalMealPro').value = Math.round(totPro);
-          document.getElementById('modalMealCarb').value = Math.round(totCarb);
-          document.getElementById('modalMealFat').value = Math.round(totFat);
-          document.getElementById('modalMealFiber').value = Math.round(totFib);
-          if (servingParts.length) {
-            document.getElementById('modalMealServing').value = servingParts.slice(0, 4).join(' + ');
-          }
-          if (badge) badge.textContent = `Auto-calculated from ${matched} ingredient${matched === 1 ? '' : 's'} (editable above)`;
-        } else if (badge) {
-          badge.textContent = 'Pick home ingredients below to auto-sum calories & macros';
+      function renderRecipeCalcList() {
+        const list = document.getElementById('rcItemsList');
+        document.getElementById('rcCountBadge').textContent = `${recipeCalcItems.length} item${recipeCalcItems.length === 1 ? '' : 's'}`;
+        if (!recipeCalcItems.length) {
+          list.innerHTML = `<div class="text-center py-4 text-xs text-slate-400 rounded-xl border border-dashed border-slate-200">No ingredients added yet. Pick one above and tap "+ Add Ingredient".</div>`;
+        } else {
+          list.innerHTML = recipeCalcItems.map((it, i) => `
+            <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200">
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="text-xs font-bold text-slate-900 truncate">${escapeHtml(it.name)}</span>
+                  <span class="text-[11px] text-emerald-700 font-semibold">(${escapeHtml(it.qtyLabel)})</span>
+                  <span class="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-slate-200/80 text-slate-700">${escapeHtml(it.cat || 'Pantry & Spices')}</span>
+                </div>
+                <div class="text-[11px] text-slate-500">${it.cal} kcal · P ${it.p}g · C ${it.c}g · F ${it.f}g · Fib ${it.fib || 0}g</div>
+              </div>
+              <button type="button" data-rc-del="${i}" class="p-1 text-slate-400 hover:text-rose-600 shrink-0" title="Remove">
+                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+          `).join('');
+          list.querySelectorAll('[data-rc-del]').forEach(btn => {
+            btn.addEventListener('click', () => {
+              recipeCalcItems.splice(Number(btn.dataset.rcDel), 1);
+              renderRecipeCalcList();
+            });
+          });
         }
+        const tot = recipeCalcItems.reduce((a, b) => ({
+          cal: a.cal + b.cal, p: a.p + b.p, c: a.c + b.c, f: a.f + b.f, fib: a.fib + b.fib
+        }), { cal: 0, p: 0, c: 0, f: 0, fib: 0 });
+        document.getElementById('rcTotalCal').textContent = `${Math.round(tot.cal)} kcal`;
+        document.getElementById('rcTotalPro').textContent = Math.round(tot.p);
+        document.getElementById('rcTotalCarb').textContent = Math.round(tot.c);
+        document.getElementById('rcTotalFat').textContent = Math.round(tot.f);
+        document.getElementById('rcTotalFib').textContent = Math.round(tot.fib);
+        if (window.lucide) lucide.createIcons();
       }
 
+      function openRecipeCalcModal() {
+        initRecipeCalcPicker();
+        recipeCalcItems = [];
+        document.getElementById('rcMealName').value = '';
+        document.getElementById('rcMealSlot').value = 'lunch';
+        document.getElementById('rcMealCategory').value = 'auto';
+        renderRecipeCalcList();
+        document.getElementById('recipeCalcModal').classList.remove('hidden');
+        if (window.lucide) lucide.createIcons();
+      }
+      function closeRecipeCalcModal() { document.getElementById('recipeCalcModal').classList.add('hidden'); }
+
+      function detectIngredientGroceryCat(name) {
+        const s = String(name || '').toLowerCase();
+        if (/paneer|egg|chicken|fish|mutton|tofu|soya|milk|curd|dahi|yogurt|cheese|butter|ghee|whey|protein|cream|buttermilk|lassi/.test(s)) return 'Dairy & Protein';
+        if (/oats|rice|chawal|roti|chapati|atta|wheat|bread|poha|dal|lentil|chana|rajma|chole|quinoa|pasta|noodle|maida|suji|rava|besan|muesli|cornflakes|barley|millet|ragi/.test(s)) return 'Grains & Pulses';
+        if (/onion|tomato|potato|cucumber|spinach|palak|carrot|capsicum|pepper|broccoli|cabbage|banana|apple|mango|orange|berry|lemon|garlic|ginger|chili|coriander|sprout|salad|peas|beans|veggie|fruit|avocado/.test(s)) return 'Produce';
+        return 'Pantry & Spices';
+      }
+
+      async function autoLookupCustomIngredient(rawText) {
+        const text = String(rawText || '').trim();
+        if (!text) return;
+        const btn = document.getElementById('rcCustomAddBtn');
+        const orig = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = 'Detecting...';
+
+        const validCats = ['Produce', 'Dairy & Protein', 'Grains & Pulses', 'Pantry & Spices'];
+        let resultItem = null;
+
+        // First try shared Cloud/Gemini backend to estimate macros + grocery category
+        try {
+          const prompt = `Estimate nutrition and grocery category for this single ingredient: "${text}". Return strict JSON only with keys: name (clean ingredient name without quantity), qty (quantity string e.g. "100g" or "1 tbsp"), category (MUST be exactly one of: "Produce", "Dairy & Protein", "Grains & Pulses", "Pantry & Spices"), calories (number), protein (number), carbs (number), fat (number), fiber (number).`;
+          if (CLOUD_ENABLED && PROXY_URL && cloudToken) {
+            const resp = await fetch(PROXY_URL, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                ...(SB_ANON ? { 'apikey': SB_ANON, 'Authorization': `Bearer ${SB_ANON}` } : {})
+              },
+              body: JSON.stringify({
+                sessionToken: cloudToken,
+                mode: 'text',
+                mealDescription: prompt,
+                model: db.sharedApi?.model || 'gemini-3.8-flash'
+              })
+            });
+            const data = await resp.json().catch(() => ({}));
+            if (resp.ok && data?.result) {
+              const r = data.result;
+              const cat = validCats.includes(r.category) ? r.category : detectIngredientGroceryCat(r.name || text);
+              resultItem = {
+                name: r.name || text,
+                qtyLabel: r.qty || r.serving || '1 portion',
+                cat,
+                cal: Math.round(Number(r.calories) || 0),
+                p: Math.round((Number(r.protein) || 0) * 10) / 10,
+                c: Math.round((Number(r.carbs) || 0) * 10) / 10,
+                f: Math.round((Number(r.fat) || 0) * 10) / 10,
+                fib: Math.round((Number(r.fiber) || 0) * 10) / 10
+              };
+            }
+          } else if (db.sharedApi?.apiKey && db.sharedApi.apiKey.trim().length > 10) {
+            const model = db.sharedApi.model || 'gemini-3.8-flash';
+            const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(db.sharedApi.apiKey.trim())}`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                contents: [{ parts: [{ text: prompt }] }],
+                generationConfig: { temperature: 0.1, responseMimeType: 'application/json' }
+              })
+            });
+            const json = await resp.json().catch(() => ({}));
+            const rawStr = json?.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (rawStr) {
+              const r = JSON.parse(rawStr.replace(/^```json\s*|```$/g, '').trim());
+              const cat = validCats.includes(r.category) ? r.category : detectIngredientGroceryCat(r.name || text);
+              resultItem = {
+                name: r.name || text,
+                qtyLabel: r.qty || '1 portion',
+                cat,
+                cal: Math.round(Number(r.calories) || 0),
+                p: Math.round((Number(r.protein) || 0) * 10) / 10,
+                c: Math.round((Number(r.carbs) || 0) * 10) / 10,
+                f: Math.round((Number(r.fat) || 0) * 10) / 10,
+                fib: Math.round((Number(r.fiber) || 0) * 10) / 10
+              };
+            }
+          }
+        } catch (e) {}
+
+        // Fallback to local smart estimator + category detector if offline/demo
+        if (!resultItem) {
+          const est = estimateTextMealLocally(text);
+          const qtyMatch = text.match(/(\d+(?:\.\d+)?\s*(?:g|gm|ml|tbsp|tsp|cup|cups|bowl|bowls|slice|slices|pcs|scoop)?)/i);
+          resultItem = {
+            name: text.replace(/^\d+(?:\.\d+)?\s*(?:g|gm|ml|tbsp|tsp|cup|cups|bowl|bowls|slice|slices|pcs|scoop)?\s*/i, '').trim() || text,
+            qtyLabel: qtyMatch ? qtyMatch[1].trim() : '1 serving',
+            cat: detectIngredientGroceryCat(text),
+            cal: Math.round(est.calories || 100),
+            p: Math.round((est.protein || 0) * 10) / 10,
+            c: Math.round((est.carbs || 0) * 10) / 10,
+            f: Math.round((est.fat || 0) * 10) / 10,
+            fib: Math.round((est.fiber || 0) * 10) / 10
+          };
+        }
+
+        recipeCalcItems.push(resultItem);
+        renderRecipeCalcList();
+        document.getElementById('rcCustomIngInput').value = '';
+        btn.disabled = false;
+        btn.textContent = orig;
+        showToast(`Added ${resultItem.name} (${resultItem.cat})`);
+      }
+
+      // ---- Clean Manual Quick Add / Custom Meal Modal ----
       function openMealModal(mode = 'log', slot = 'lunch', existing = null) {
-        initHomeIngredientPicker();
         document.getElementById('modalMode').value = mode;
         document.getElementById('modalEditId').value = existing ? existing.id : '';
         document.getElementById('mealModalTitle').textContent =
-          mode === 'edit' ? 'Edit Logged Meal' : mode === 'library' ? 'Create Custom Meal' : 'Quick Add Meal';
+          mode === 'edit' ? 'Edit Logged Meal' : mode === 'library' ? 'Manual Custom Meal' : 'Quick Add Meal';
         document.getElementById('modalMealName').value = existing ? existing.name : '';
         document.getElementById('modalMealSlot').value = existing ? existing.slot : slot;
         document.getElementById('modalMealServing').value = existing ? (existing.serving || '1 serving') : '1 serving';
@@ -2400,9 +2509,8 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
           ingSec.classList.remove('hidden');
           if (catWrap) catWrap.classList.remove('hidden');
           document.getElementById('modalMealCategory').value = existing?.category || 'auto';
-          if (Array.isArray(existing?.ingredients) && existing.ingredients.length) {
-            existing.ingredients.forEach(([n, q, c]) => addIngredientRow(n, q, c, false));
-          }
+          const list = Array.isArray(existing?.ingredients) && existing.ingredients.length ? existing.ingredients : [['', '', 'Produce']];
+          list.forEach(([n, q, c]) => addIngredientRow(n, q, c));
         } else {
           ingSec.classList.add('hidden');
           if (catWrap) catWrap.classList.add('hidden');
@@ -2411,12 +2519,12 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
         if (window.lucide) lucide.createIcons();
       }
 
-      function addIngredientRow(name = '', qty = '', cat = 'Produce', autoCalc = true) {
+      function addIngredientRow(name = '', qty = '', cat = 'Produce') {
         const wrap = document.getElementById('modalIngredientsRows');
         const row = document.createElement('div');
         row.className = 'ing-row grid grid-cols-12 gap-1.5 items-center';
         row.innerHTML = `
-          <input type="text" list="homeIngDatalist" placeholder="Ingredient" value="${escapeHtml(name)}" class="ing-name col-span-5 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs" />
+          <input type="text" placeholder="Ingredient" value="${escapeHtml(name)}" class="ing-name col-span-5 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs" />
           <input type="text" placeholder="Qty (e.g. 100g)" value="${escapeHtml(qty)}" class="ing-qty col-span-3 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs" />
           <select class="ing-cat col-span-3 px-1.5 py-1.5 rounded-lg border border-slate-200 text-[11px] bg-white">
             <option value="Produce" ${cat === 'Produce' ? 'selected' : ''}>Produce</option>
@@ -2428,14 +2536,8 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
             <i data-lucide="x" class="w-3.5 h-3.5"></i>
           </button>
         `;
-        row.querySelector('.ing-name').addEventListener('input', recalcCustomMealFromIngredients);
-        row.querySelector('.ing-qty').addEventListener('input', recalcCustomMealFromIngredients);
-        row.querySelector('.ing-del').addEventListener('click', () => {
-          row.remove();
-          recalcCustomMealFromIngredients();
-        });
+        row.querySelector('.ing-del').addEventListener('click', () => row.remove());
         wrap.appendChild(row);
-        if (autoCalc) recalcCustomMealFromIngredients();
         if (window.lucide) lucide.createIcons();
       }
       function closeMealModal() { document.getElementById('mealModal').classList.add('hidden'); }
@@ -2664,12 +2766,75 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
       document.getElementById('accountSignOutBtn').addEventListener('click', () => {
         document.getElementById('switchUserBtn').click();
       });
-      document.getElementById('quickAddIngBtn').addEventListener('click', () => {
-        const sel = document.getElementById('quickIngSelect');
-        const item = HOME_INGREDIENT_DB[Number(sel.value) || 0];
-        if (!item) return;
-        const amt = Number(document.getElementById('quickIngAmt').value) || item.base;
-        addIngredientRow(item.name, `${amt}${item.unit}`, item.cat, true);
+      document.getElementById('openRecipeCalcModalBtn').addEventListener('click', openRecipeCalcModal);
+      document.getElementById('closeRecipeCalcBtn').addEventListener('click', closeRecipeCalcModal);
+      document.getElementById('cancelRecipeCalcBtn').addEventListener('click', closeRecipeCalcModal);
+      document.getElementById('recipeCalcModal').addEventListener('click', e => {
+        if (e.target.id === 'recipeCalcModal') closeRecipeCalcModal();
+      });
+      document.getElementById('rcAddIngBtn').addEventListener('click', () => {
+        const sel = document.getElementById('rcIngSelect');
+        const dbItem = HOME_INGREDIENT_DB[Number(sel.value) || 0];
+        if (!dbItem) return;
+        const amt = Number(document.getElementById('rcIngAmt').value) || dbItem.base;
+        const mult = amt / (dbItem.base || 1);
+        recipeCalcItems.push({
+          name: dbItem.name,
+          qtyLabel: `${amt}${dbItem.unit}`,
+          cat: dbItem.cat,
+          cal: Math.round(dbItem.cal * mult),
+          p: Math.round(dbItem.p * mult * 10) / 10,
+          c: Math.round(dbItem.c * mult * 10) / 10,
+          f: Math.round(dbItem.f * mult * 10) / 10,
+          fib: Math.round(dbItem.fib * mult * 10) / 10
+        });
+        renderRecipeCalcList();
+      });
+      document.getElementById('rcCustomAddBtn').addEventListener('click', () => {
+        autoLookupCustomIngredient(document.getElementById('rcCustomIngInput').value);
+      });
+      document.getElementById('rcCustomIngInput').addEventListener('keydown', e => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          autoLookupCustomIngredient(e.target.value);
+        }
+      });
+      document.getElementById('recipeCalcForm').addEventListener('submit', e => {
+        e.preventDefault();
+        if (!recipeCalcItems.length) {
+          showToast('Add at least one ingredient first', 'error');
+          return;
+        }
+        const name = document.getElementById('rcMealName').value.trim();
+        const slot = document.getElementById('rcMealSlot').value;
+        const chosenCat = document.getElementById('rcMealCategory').value || 'auto';
+        const tot = recipeCalcItems.reduce((a, b) => ({
+          cal: a.cal + b.cal, p: a.p + b.p, c: a.c + b.c, f: a.f + b.f, fib: a.fib + b.fib
+        }), { cal: 0, p: 0, c: 0, f: 0, fib: 0 });
+        const payload = {
+          name,
+          slot,
+          serving: recipeCalcItems.map(i => `${i.qtyLabel} ${i.name}`).join(' + '),
+          calories: Math.round(tot.cal),
+          protein: Math.round(tot.p),
+          carbs: Math.round(tot.c),
+          fat: Math.round(tot.f),
+          fiber: Math.round(tot.fib)
+        };
+        const ingredients = recipeCalcItems.map(i => [i.name, i.qtyLabel, i.cat]);
+        const data = getUserData();
+        data.library.unshift({
+          id: uid('lib'),
+          ...payload,
+          category: chosenCat === 'auto' ? classifyMealCategory(payload) : chosenCat,
+          veg: !recipeCalcItems.some(i => /egg|chicken/i.test(i.name)),
+          highProtein: payload.protein >= 24,
+          ingredients
+        });
+        saveDB();
+        renderPlanner();
+        closeRecipeCalcModal();
+        showToast(`Saved "${name}" (${payload.calories} kcal) to Meal Library!`);
       });
 
       document.getElementById('prevDayBtn').addEventListener('click', () => {
