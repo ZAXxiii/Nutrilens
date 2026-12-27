@@ -698,6 +698,7 @@
       }
 
       function mountActiveUser() {
+        selectedDate = getTodayKey();
         const authUser = getLoggedInUser();
         const viewUser = getViewingUser();
         if (!authUser || !viewUser) {
@@ -2278,35 +2279,6 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
           });
         }
 
-        // 5. 7-Day Consistency Strip
-        const strip = document.getElementById('habitsWeekStrip');
-        const stripHtml = [];
-        for (let offset = -6; offset <= 0; offset++) {
-          const dk = shiftDate(selectedDate, offset);
-          const c = getHabitDayCompletion(data, dk);
-          const dt = new Date(dk + 'T12:00:00');
-          const dayShort = dt.toLocaleDateString(undefined, { weekday: 'short' });
-          const dayNum = dt.getDate();
-          const isSel = dk === selectedDate;
-          const barColor = c.pct >= 80 ? 'bg-emerald-500' : c.pct >= 40 ? 'bg-amber-400' : 'bg-slate-200';
-          stripHtml.push(`
-            <button type="button" data-habit-day="${dk}" class="p-2 rounded-xl border text-center transition-all ${isSel ? 'border-emerald-500 bg-emerald-50/60' : 'border-slate-200/80 hover:border-slate-300'}">
-              <div class="text-[10px] font-bold text-slate-400 uppercase">${dayShort}</div>
-              <div class="text-xs font-extrabold text-slate-800 mt-0.5">${dayNum}</div>
-              <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden mt-2">
-                <div class="h-full ${barColor} rounded-full" style="width:${c.pct}%"></div>
-              </div>
-              <div class="text-[10px] font-bold text-slate-500 mt-1 tabular-nums">${c.pct}%</div>
-            </button>
-          `);
-        }
-        strip.innerHTML = stripHtml.join('');
-        strip.querySelectorAll('[data-habit-day]').forEach(btn => {
-          btn.addEventListener('click', () => {
-            selectedDate = btn.dataset.habitDay;
-            renderHabits();
-          });
-        });
 
         if (window.lucide) lucide.createIcons();
       }
@@ -3304,6 +3276,19 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
         selectedDate = shiftDate(selectedDate, 1);
         renderHabits();
       });
+      document.getElementById('habitsDateLabel').addEventListener('click', () => {
+        selectedDate = getTodayKey();
+        renderHabits();
+      });
+      const curDateLbl = document.getElementById('currentDateLabel');
+      if (curDateLbl) {
+        curDateLbl.style.cursor = 'pointer';
+        curDateLbl.title = 'Tap to jump to Today';
+        curDateLbl.addEventListener('click', () => {
+          selectedDate = getTodayKey();
+          renderToday();
+        });
+      }
       function adjustHabitsWater(delta) {
         const data = getUserData();
         if (!data.waterByDate) data.waterByDate = {};
