@@ -39,24 +39,27 @@
       }
     };
   </script>
-    <link rel="stylesheet" href="styles.css?v=14" />
+    <link rel="stylesheet" href="styles.css?v=16" />
 </head>
 <body class="min-h-screen flex flex-col">
 
   <!-- ==================== AUTH / PROFILE LOGIN SCREEN ==================== -->
-  <div id="authScreen" class="hidden fixed inset-0 z-50 bg-gradient-to-br from-emerald-950 via-slate-900 to-teal-950 overflow-y-auto flex items-center justify-center p-4">
+  <div id="authScreen" class="hidden fixed inset-0 z-50 auth-backdrop overflow-y-auto flex items-center justify-center p-4">
+    <button id="authThemeToggleBtn" type="button" class="fixed top-4 right-4 z-10 w-9 h-9 rounded-full auth-glass-card text-slate-700 flex items-center justify-center transition-transform hover:scale-105" title="Toggle Dark Mode" aria-label="Toggle Dark Mode">
+      <i data-lucide="moon" class="w-4 h-4"></i>
+    </button>
     <div class="w-full max-w-2xl my-auto animate-view">
       <!-- Brand Header -->
       <div class="text-center mb-7">
-        <div class="w-14 h-14 mx-auto rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-600 text-white flex items-center justify-center shadow-lg shadow-emerald-900/50 mb-3">
+        <div class="w-14 h-14 mx-auto rounded-2xl auth-brand-emblem text-white flex items-center justify-center mb-3">
           <i data-lucide="scan-line" class="w-7 h-7"></i>
         </div>
-        <h1 class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">NutriLens</h1>
-        <p id="authSubtitle" class="text-sm text-emerald-200/80 mt-1">Smart calorie tracker, macro planner &amp; daily nutrition log</p>
+        <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">NutriLens</h1>
+        <p id="authSubtitle" class="text-sm text-slate-600 mt-1">Smart calorie tracker, macro planner &amp; daily nutrition log</p>
       </div>
 
       <!-- First-Time Admin Setup Card -->
-      <div id="adminSetupCard" class="hidden bg-white rounded-3xl shadow-2xl p-6 sm:p-8 max-w-md mx-auto space-y-5">
+      <div id="adminSetupCard" class="hidden auth-glass-card rounded-3xl p-6 sm:p-8 max-w-md mx-auto space-y-5">
         <div>
           <span class="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 mb-2">
             <i data-lucide="shield-check" class="w-3.5 h-3.5"></i> First-Time Setup
@@ -86,7 +89,7 @@
       </div>
 
       <!-- Private Username Login Card -->
-      <div id="usernameLoginCard" class="hidden bg-white/95 backdrop-blur-md rounded-3xl shadow-2xl p-6 sm:p-8 max-w-md mx-auto space-y-5">
+      <div id="usernameLoginCard" class="hidden auth-glass-card rounded-3xl p-6 sm:p-8 max-w-md mx-auto space-y-5">
         <div>
           <span class="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 mb-2">
             <i data-lucide="lock" class="w-3.5 h-3.5"></i> Private Sign In
@@ -181,6 +184,9 @@
         </nav>
 
         <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <button id="headerStreakPill" type="button" class="px-2.5 py-1 rounded-full bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-700 text-xs font-extrabold flex items-center gap-1 transition-all tabular-nums" title="Current daily logging streak — tap for Insights">
+            <span>🔥</span><span id="headerStreakVal">0d</span>
+          </button>
           <button id="themeToggleBtn" type="button" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 border border-slate-200/80 text-slate-700 flex items-center justify-center transition-all" title="Toggle Dark Mode" aria-label="Toggle Dark Mode">
             <i data-lucide="moon" class="w-4 h-4"></i>
           </button>
@@ -248,8 +254,8 @@
       <section id="view-today" class="animate-view space-y-6">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h1 class="text-2xl font-extrabold tracking-tight text-slate-900">Daily Nutrition</h1>
-            <p class="text-sm text-slate-500 mt-0.5">Track meals by camera or text, manage macros, and stay on target.</p>
+            <h1 id="todayGreetingTitle" class="text-2xl font-extrabold tracking-tight text-slate-900">Daily Nutrition</h1>
+            <p id="todayGreetingSub" class="text-sm text-slate-500 mt-0.5">Track meals by camera or text, manage macros, and stay on target.</p>
           </div>
           <div class="flex items-center gap-2">
             <div class="flex items-center bg-white border border-slate-200 rounded-full p-1 shadow-sm">
@@ -1217,6 +1223,24 @@
                   </label>
                 </div>
               </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                <div class="space-y-1.5">
+                  <span class="block text-xs font-bold text-slate-700">Card Style</span>
+                  <div class="inline-flex items-center gap-1 bg-slate-100 p-1 rounded-xl w-full" id="cardStylePicker">
+                    <button type="button" data-card-style="default" class="card-style-btn flex-1 py-1.5 px-2 rounded-lg text-xs font-bold transition-all bg-white text-slate-900 shadow-sm">Default</button>
+                    <button type="button" data-card-style="compact" class="card-style-btn flex-1 py-1.5 px-2 rounded-lg text-xs font-semibold transition-all text-slate-600">Compact</button>
+                    <button type="button" data-card-style="glass" class="card-style-btn flex-1 py-1.5 px-2 rounded-lg text-xs font-semibold transition-all text-slate-600">Glass</button>
+                  </div>
+                </div>
+                <div class="space-y-1.5">
+                  <span class="block text-xs font-bold text-slate-700">Text Size</span>
+                  <div class="inline-flex items-center gap-1 bg-slate-100 p-1 rounded-xl w-full" id="fontSizePicker">
+                    <button type="button" data-font-size="normal" class="font-size-btn flex-1 py-1.5 px-2 rounded-lg text-xs font-bold transition-all bg-white text-slate-900 shadow-sm">Normal</button>
+                    <button type="button" data-font-size="large" class="font-size-btn flex-1 py-1.5 px-2 rounded-lg text-xs font-semibold transition-all text-slate-600">Large</button>
+                  </div>
+                </div>
+              </div>
             </div>
 
             <div class="space-y-3">
@@ -1603,6 +1627,6 @@
   <div id="toastWrap" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
     <script src="config.js"></script>
-  <script src="app.js?v=14"></script>
+  <script src="app.js?v=16"></script>
 </body>
 </html>

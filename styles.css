@@ -344,3 +344,110 @@ html.dark .goal-hit-glow {
 .theme-swatch-ring {
   background: conic-gradient(#ef4444, #f59e0b, #10b981, #3b82f6, #8b5cf6, #ec4899, #ef4444);
 }
+
+/* ==================== MODERN GLASS LOGIN & MICRO-INTERACTIONS ==================== */
+.auth-backdrop {
+  background:
+    radial-gradient(circle at 18% 18%, rgba(var(--ac-rgb), 0.24), transparent 46%),
+    radial-gradient(circle at 82% 82%, rgba(var(--ac-rgb), 0.18), transparent 48%),
+    linear-gradient(145deg, #f8fafc 0%, #eef2f6 100%);
+}
+html.dark .auth-backdrop {
+  background:
+    radial-gradient(circle at 18% 18%, rgba(var(--ac-rgb), 0.30), transparent 45%),
+    radial-gradient(circle at 84% 80%, rgba(var(--ac-rgb), 0.20), transparent 48%),
+    linear-gradient(145deg, #070b14 0%, #0f172a 100%);
+}
+
+.auth-glass-card {
+  background: rgba(255, 255, 255, 0.84) !important;
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.10), 0 1px 0 rgba(255, 255, 255, 0.8) inset;
+}
+html.dark .auth-glass-card {
+  background: rgba(17, 24, 39, 0.78) !important;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55), 0 1px 0 rgba(255, 255, 255, 0.06) inset;
+}
+
+.auth-brand-emblem {
+  background: linear-gradient(135deg, var(--ac-500), var(--ac-800));
+  box-shadow: 0 10px 26px rgba(var(--ac-rgb), 0.38);
+}
+
+@keyframes authShake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-7px); }
+  40% { transform: translateX(7px); }
+  60% { transform: translateX(-5px); }
+  80% { transform: translateX(5px); }
+}
+.auth-shake { animation: authShake 0.36s ease-in-out; }
+
+@keyframes spinInline {
+  to { transform: rotate(360deg); }
+}
+.btn-spinner {
+  width: 15px;
+  height: 15px;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #ffffff;
+  border-radius: 9999px;
+  display: inline-block;
+  animation: spinInline 0.7s linear infinite;
+}
+
+/* ==================== CARD STYLES, TEXT SCALE & GOAL BURST ==================== */
+html.text-scale-lg { font-size: 17.5px; }
+
+html.style-compact .card {
+  border-radius: 1rem;
+  padding: 0.9rem 1rem !important;
+}
+html.style-compact main {
+  padding-top: 1rem;
+  padding-bottom: 3rem;
+}
+
+html.style-glass body {
+  background:
+    radial-gradient(circle at 12% 10%, rgba(var(--ac-rgb), 0.14), transparent 42%),
+    radial-gradient(circle at 88% 85%, rgba(var(--ac-rgb), 0.10), transparent 44%),
+    #f1f5f9;
+  background-attachment: fixed;
+}
+html.dark.style-glass body {
+  background:
+    radial-gradient(circle at 12% 10%, rgba(var(--ac-rgb), 0.22), transparent 44%),
+    radial-gradient(circle at 88% 85%, rgba(var(--ac-rgb), 0.15), transparent 46%),
+    #070b14;
+  background-attachment: fixed;
+}
+html.style-glass .card {
+  background: rgba(255, 255, 255, 0.74) !important;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-color: rgba(255, 255, 255, 0.72) !important;
+  box-shadow: 0 8px 30px rgba(15, 23, 42, 0.06), 0 1px 0 rgba(255, 255, 255, 0.8) inset;
+}
+html.dark.style-glass .card {
+  background: rgba(17, 24, 39, 0.68) !important;
+  border-color: rgba(148, 163, 184, 0.20) !important;
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.42), 0 1px 0 rgba(255, 255, 255, 0.06) inset;
+}
+
+@keyframes confettiFly {
+  0% { transform: translate(0, 0) scale(1); opacity: 1; }
+  100% { transform: translate(var(--dx), var(--dy)) scale(0.25) rotate(180deg); opacity: 0; }
+}
+.goal-confetti-dot {
+  position: fixed;
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  pointer-events: none;
+  z-index: 9999;
+  animation: confettiFly 0.82s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}

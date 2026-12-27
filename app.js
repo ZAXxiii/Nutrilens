@@ -73,6 +73,10 @@
       const DEFAULT_LIBRARY = [];
       const THEME_STORAGE_KEY = 'nutrilens_theme_mode';
       const ACCENT_STORAGE_KEY = 'nutrilens_accent_v1';
+      const CARD_STYLE_STORAGE_KEY = 'nutrilens_card_style_v1';
+      const FONT_SIZE_STORAGE_KEY = 'nutrilens_font_size_v1';
+      const celebratedGoals = new Set();
+      let goalBurstReady = false;
       const ACCENT_PRESETS = [
         { id: 'emerald', name: 'Emerald', hex: '#059669' },
         { id: 'ocean', name: 'Ocean Blue', hex: '#2563eb' },
@@ -127,6 +131,11 @@
         if (hdrBtn) {
           hdrBtn.innerHTML = `<i data-lucide="${isDark ? 'sun' : 'moon'}" class="w-4 h-4"></i>`;
           hdrBtn.title = isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode';
+        }
+        const authBtn = document.getElementById('authThemeToggleBtn');
+        if (authBtn) {
+          authBtn.innerHTML = `<i data-lucide="${isDark ? 'sun' : 'moon'}" class="w-4 h-4"></i>`;
+          authBtn.title = isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode';
         }
         const accBtn = document.getElementById('accountThemeToggleBtn');
         if (accBtn) {
@@ -221,7 +230,97 @@
         });
         if (window.lucide) lucide.createIcons();
       }
+
+      function applyCardStyle(styleName, persist = false) {
+        const mode = ['default', 'compact', 'glass'].includes(styleName) ? styleName : 'default';
+        document.documentElement.classList.toggle('style-compact', mode === 'compact');
+        document.documentElement.classList.toggle('style-glass', mode === 'glass');
+        try { localStorage.setItem(CARD_STYLE_STORAGE_KEY, mode); } catch (e) {}
+        document.querySelectorAll('.card-style-btn').forEach(btn => {
+          const active = btn.dataset.cardStyle === mode;
+          btn.className = active
+            ? 'card-style-btn flex-1 py-1.5 px-2 rounded-lg text-xs font-bold transition-all bg-white text-slate-900 shadow-sm'
+            : 'card-style-btn flex-1 py-1.5 px-2 rounded-lg text-xs font-semibold transition-all text-slate-600';
+        });
+        if (persist && getLoggedInUser()) {
+          const d = getUserData();
+          if (!d.ui) d.ui = {};
+          d.ui.cardStyle = mode;
+          saveDB();
+        }
+      }
+
+      function applyFontSize(sizeName, persist = false) {
+        const mode = sizeName === 'large' ? 'large' : 'normal';
+        document.documentElement.classList.toggle('text-scale-lg', mode === 'large');
+        try { localStorage.setItem(FONT_SIZE_STORAGE_KEY, mode); } catch (e) {}
+        document.querySelectorAll('.font-size-btn').forEach(btn => {
+          const active = btn.dataset.fontSize === mode;
+          btn.className = active
+            ? 'font-size-btn flex-1 py-1.5 px-2 rounded-lg text-xs font-bold transition-all bg-white text-slate-900 shadow-sm'
+            : 'font-size-btn flex-1 py-1.5 px-2 rounded-lg text-xs font-semibold transition-all text-slate-600';
+        });
+        if (persist && getLoggedInUser()) {
+          const d = getUserData();
+          if (!d.ui) d.ui = {};
+          d.ui.fontSize = mode;
+          saveDB();
+        }
+      }
+
+      function animateCount(el, toVal, formatFn = v => Math.round(v).toLocaleString()) {
+        if (!el) return;
+        const targetNum = Number(toVal) || 0;
+        const prevRaw = el.dataset.animVal;
+        if (prevRaw === undefined || prevRaw === '') {
+          el.dataset.animVal = String(targetNum);
+          el.textContent = formatFn(targetNum);
+          return;
+        }
+        const fromNum = Number(prevRaw);
+        if (!Number.isFinite(fromNum) || Math.round(fromNum) === Math.round(targetNum)) {
+          el.dataset.animVal = String(targetNum);
+          el.textContent = formatFn(targetNum);
+          return;
+        }
+        el.dataset.animVal = String(targetNum);
+        const start = performance.now();
+        const dur = 360;
+        function step(now) {
+          const t = Math.min(1, (now - start) / dur);
+          const eased = 1 - Math.pow(1 - t, 3);
+          el.textContent = formatFn(fromNum + (targetNum - fromNum) * eased);
+          if (t < 1) requestAnimationFrame(step);
+          else el.textContent = formatFn(targetNum);
+        }
+        requestAnimationFrame(step);
+      }
+
+      function launchGoalBurst(anchorEl, baseColor) {
+        const rect = anchorEl ? anchorEl.getBoundingClientRect() : { left: window.innerWidth / 2, top: window.innerHeight / 3, width: 0, height: 0 };
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const palette = [baseColor || getActiveAccentHex(), '#34d399', '#38bdf8', '#fbbf24', '#f472b6'];
+        for (let i = 0; i < 18; i++) {
+          const dot = document.createElement('span');
+          dot.className = 'goal-confetti-dot';
+          const angle = (Math.PI * 2 * i) / 18 + (Math.random() - 0.5) * 0.25;
+          const dist = 48 + Math.random() * 58;
+          dot.style.left = `${cx}px`;
+          dot.style.top = `${cy}px`;
+          dot.style.background = palette[i % palette.length];
+          dot.style.setProperty('--dx', `${Math.round(Math.cos(angle) * dist)}px`);
+          dot.style.setProperty('--dy', `${Math.round(Math.sin(angle) * dist)}px`);
+          document.body.appendChild(dot);
+          setTimeout(() => dot.remove(), 860);
+        }
+      }
+
       try {
+        const savedCardStyle = localStorage.getItem(CARD_STYLE_STORAGE_KEY);
+        if (savedCardStyle) applyCardStyle(savedCardStyle, false);
+        const savedFontSize = localStorage.getItem(FONT_SIZE_STORAGE_KEY);
+        if (savedFontSize) applyFontSize(savedFontSize, false);
         const savedAccent = localStorage.getItem(ACCENT_STORAGE_KEY);
         if (savedAccent) applyAccentTheme(savedAccent, false);
         const savedTheme = localStorage.getItem(THEME_STORAGE_KEY);
@@ -809,6 +908,9 @@
         if (data.ui?.theme) applyTheme(data.ui.theme, false);
         else applyTheme(document.documentElement.classList.contains('dark') ? 'dark' : 'light', false);
         applyAccentTheme((data.ui && data.ui.accent) || localStorage.getItem(ACCENT_STORAGE_KEY) || '#059669', false);
+        applyCardStyle((data.ui && data.ui.cardStyle) || localStorage.getItem(CARD_STYLE_STORAGE_KEY) || 'default', false);
+        applyFontSize((data.ui && data.ui.fontSize) || localStorage.getItem(FONT_SIZE_STORAGE_KEY) || 'normal', false);
+        goalBurstReady = false;
         scanMode = data.ui?.scanMode || 'photo';
 
         // Clear any leftover scan preview from previous user
@@ -845,6 +947,7 @@
         syncLibraryFilterButtons();
         setScanMode(scanMode);
         updateApiStatusBadge();
+        updateHeaderStreak();
         renderSettings();
         switchTab(activeTab);
       }
@@ -970,6 +1073,31 @@
         showToast('Photo captured! Tap Analyze Meal');
       }
 
+      function updateHeaderStreak() {
+        const valEl = document.getElementById('headerStreakVal');
+        const pillEl = document.getElementById('headerStreakPill');
+        if (!valEl || !pillEl || !getLoggedInUser()) return;
+        const data = getUserData();
+        const loggedDates = new Set((data.logs || []).map(l => l.date));
+        let streak = 0;
+        let cursor = getTodayKey();
+        if (!loggedDates.has(cursor)) cursor = shiftDate(cursor, -1);
+        for (let i = 0; i < 365; i++) {
+          if (loggedDates.has(cursor)) {
+            streak += 1;
+            cursor = shiftDate(cursor, -1);
+          } else {
+            break;
+          }
+        }
+        valEl.textContent = `${streak}d`;
+        if (streak > 0) {
+          pillEl.className = 'px-2.5 py-1 rounded-full bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-700 text-xs font-extrabold flex items-center gap-1 transition-all tabular-nums';
+        } else {
+          pillEl.className = 'px-2.5 py-1 rounded-full bg-slate-100 hover:bg-slate-200 border border-slate-200/80 text-slate-500 text-xs font-bold flex items-center gap-1 transition-all tabular-nums';
+        }
+      }
+
       // ==================== TODAY DASHBOARD ====================
       function renderToday() {
         const data = getUserData();
@@ -1000,18 +1128,41 @@
 
         const diff = target - totals.calories;
         const pctNum = Math.round((totals.calories / target) * 100);
+
+        // Personalized Time-of-Day Greeting (#3)
+        const greetTitle = document.getElementById('todayGreetingTitle');
+        const greetSub = document.getElementById('todayGreetingSub');
+        if (greetTitle && greetSub) {
+          const uObj = getViewingUser() || getLoggedInUser();
+          const firstName = ((uObj && uObj.name) || 'there').trim().split(/\s+/)[0];
+          const hr = new Date().getHours();
+          const salutation = hr >= 5 && hr < 12 ? 'Good morning' : hr >= 12 && hr < 17 ? 'Good afternoon' : hr >= 17 && hr < 21 ? 'Good evening' : 'Late check-in';
+          greetTitle.textContent = selectedDate === todayKey ? `${salutation}, ${firstName}` : `Nutrition Log`;
+          const proLeftNum = Math.max(0, Math.round(pTarget - totals.protein));
+          if (diff < -100) {
+            greetSub.textContent = `${Math.abs(Math.round(diff)).toLocaleString()} kcal over target · ${proLeftNum === 0 ? 'Protein goal hit!' : `${proLeftNum}g protein left`}`;
+          } else if (proLeftNum === 0 && diff >= 0) {
+            greetSub.textContent = `Protein goal hit! ${Math.round(diff).toLocaleString()} kcal left for the day.`;
+          } else if (diff >= 0 && diff <= 120) {
+            greetSub.textContent = `Right on target for the day — great consistency!`;
+          } else {
+            greetSub.textContent = `${Math.round(diff).toLocaleString()} kcal & ${proLeftNum}g protein to go ${selectedDate === todayKey ? 'today' : 'on this day'}.`;
+          }
+        }
+
+        // Animated counters (#2)
         if (ringShowEaten) {
-          document.getElementById('calRemainingVal').textContent = Math.round(totals.calories).toLocaleString();
+          animateCount(document.getElementById('calRemainingVal'), Math.round(totals.calories));
           document.getElementById('calRemainingLabel').textContent = 'kcal eaten';
           document.getElementById('calConsumedSub').textContent = `${pctNum}% of ${target.toLocaleString()}`;
         } else {
-          document.getElementById('calRemainingVal').textContent = Math.abs(Math.round(diff)).toLocaleString();
+          animateCount(document.getElementById('calRemainingVal'), Math.abs(Math.round(diff)));
           document.getElementById('calRemainingLabel').textContent = diff >= 0 ? 'kcal left' : 'kcal over';
           document.getElementById('calConsumedSub').textContent = `${Math.round(totals.calories).toLocaleString()} / ${target.toLocaleString()}`;
         }
-        document.getElementById('statTarget').textContent = target.toLocaleString();
-        document.getElementById('statEaten').textContent = Math.round(totals.calories).toLocaleString();
-        document.getElementById('statFiber').textContent = `${Math.round(totals.fiber)}g`;
+        animateCount(document.getElementById('statTarget'), target);
+        animateCount(document.getElementById('statEaten'), Math.round(totals.calories));
+        animateCount(document.getElementById('statFiber'), Math.round(totals.fiber), v => `${Math.round(v)}g`);
 
         const circumference = 2 * Math.PI * 66;
         const pct = Math.min(1, totals.calories / target);
@@ -1059,6 +1210,30 @@
         const wHit = wCount >= wTarget;
         const hydCard = document.getElementById('todayHydrationCard');
         if (hydCard) hydCard.classList.toggle('water-hit-glow', wHit);
+
+        // Goal-Hit Celebration Burst (#4 — triggers once per goal/day on live transition)
+        const proKey = `${selectedDate}::protein`;
+        const watKey = `${selectedDate}::water`;
+        if (!goalBurstReady) {
+          if (proHit) celebratedGoals.add(proKey);
+          if (wHit) celebratedGoals.add(watKey);
+          goalBurstReady = true;
+        } else {
+          if (proHit && !celebratedGoals.has(proKey)) {
+            celebratedGoals.add(proKey);
+            launchGoalBurst(heroCard, getActiveAccentHex());
+            showToast('Daily protein goal hit!');
+          } else if (!proHit) {
+            celebratedGoals.delete(proKey);
+          }
+          if (wHit && !celebratedGoals.has(watKey)) {
+            celebratedGoals.add(watKey);
+            launchGoalBurst(hydCard, '#0ea5e9');
+            showToast('Daily hydration goal hit!');
+          } else if (!wHit) {
+            celebratedGoals.delete(watKey);
+          }
+        }
         const wBadge = document.getElementById('waterGoalHitBadge');
         if (wBadge) wBadge.classList.toggle('hidden', !wHit);
         document.getElementById('waterCountText').textContent = `${wCount} of ${wTarget} glasses (250ml)`;
@@ -1192,6 +1367,7 @@
 
         renderTodayWeightGoal();
         updateTodayWeeklyTeaser();
+        updateHeaderStreak();
         if (window.lucide) lucide.createIcons();
       }
 
@@ -2493,6 +2669,8 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
         applyTheme(document.documentElement.classList.contains('dark') ? 'dark' : 'light', false);
         const accData = getUserData();
         applyAccentTheme((accData.ui && accData.ui.accent) || localStorage.getItem(ACCENT_STORAGE_KEY) || '#059669', false);
+        applyCardStyle((accData.ui && accData.ui.cardStyle) || localStorage.getItem(CARD_STYLE_STORAGE_KEY) || 'default', false);
+        applyFontSize((accData.ui && accData.ui.fontSize) || localStorage.getItem(FONT_SIZE_STORAGE_KEY) || 'normal', false);
       }
 
       function computeBodyweightMacros(calories, settings) {
@@ -2968,10 +3146,30 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
         showToast(`Welcome, ${name}! Admin profile created.`);
       });
 
+      // Auth screen theme toggle & Header streak click
+      document.getElementById('authThemeToggleBtn')?.addEventListener('click', () => {
+        const next = document.documentElement.classList.contains('dark') ? 'light' : 'dark';
+        applyTheme(next, false);
+      });
+      document.getElementById('headerStreakPill')?.addEventListener('click', () => switchTab('insights'));
+
+      function triggerLoginShake() {
+        const card = document.getElementById('usernameLoginCard');
+        if (!card) return;
+        card.classList.remove('auth-shake');
+        void card.offsetWidth;
+        card.classList.add('auth-shake');
+      }
+
       // Private Username Login
       document.getElementById('toggleLoginPassBtn').addEventListener('click', () => {
         const inp = document.getElementById('loginPassInput');
-        inp.type = inp.type === 'password' ? 'text' : 'password';
+        const showing = inp.type === 'password';
+        inp.type = showing ? 'text' : 'password';
+        const btn = document.getElementById('toggleLoginPassBtn');
+        btn.innerHTML = `<i data-lucide="${showing ? 'eye-off' : 'eye'}" class="w-4 h-4"></i>`;
+        btn.setAttribute('aria-label', showing ? 'Hide password' : 'Show password');
+        if (window.lucide) lucide.createIcons();
       });
       document.getElementById('usernameLoginForm').addEventListener('submit', async e => {
         e.preventDefault();
@@ -2981,6 +3179,7 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
         if (!username || !pass) {
           err.textContent = 'Please enter both username and password.';
           err.classList.remove('hidden');
+          triggerLoginShake();
           return;
         }
 
@@ -2991,13 +3190,14 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
           const secs = Math.ceil((tracker.lockUntil - now) / 1000);
           err.textContent = `Too many failed attempts. Try again in ${secs}s.`;
           err.classList.remove('hidden');
+          triggerLoginShake();
           return;
         }
 
         const btn = document.getElementById('loginSubmitBtn');
         const origHtml = btn.innerHTML;
         btn.disabled = true;
-        btn.textContent = 'Signing in...';
+        btn.innerHTML = '<span class="btn-spinner"></span><span>Signing in...</span>';
 
         if (CLOUD_ENABLED) {
           try {
@@ -3040,6 +3240,7 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
             failedLoginAttempts[key] = tracker;
             err.textContent = 'Invalid username or password.';
             err.classList.remove('hidden');
+            triggerLoginShake();
           } finally {
             btn.disabled = false;
             btn.innerHTML = origHtml;
@@ -3136,6 +3337,18 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
       document.getElementById('customAccentColorInput')?.addEventListener('change', e => {
         applyAccentTheme(e.target.value, true);
         showToast('Custom theme color saved');
+      });
+      document.querySelectorAll('.card-style-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          applyCardStyle(btn.dataset.cardStyle, true);
+          showToast(`Card style: ${btn.textContent.trim()}`);
+        });
+      });
+      document.querySelectorAll('.font-size-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          applyFontSize(btn.dataset.fontSize, true);
+          showToast(`Text size: ${btn.textContent.trim()}`);
+        });
       });
       document.getElementById('accountThemeToggleBtn').addEventListener('click', () => {
         applyTheme(document.documentElement.classList.contains('dark') ? 'light' : 'dark', true);
