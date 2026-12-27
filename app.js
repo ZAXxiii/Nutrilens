@@ -573,78 +573,43 @@
         document.getElementById('appShell').classList.add('hidden');
         document.getElementById('authScreen').classList.remove('hidden');
 
+        let hasUsers = !CLOUD_ENABLED && db.users.length > 0;
         if (CLOUD_ENABLED) {
           document.getElementById('authSubtitle').textContent = 'Connecting to NutriLens Cloud...';
           try {
-            const res = await sbRpc('nl_list_profiles');
-            cloudProfiles = Array.isArray(res?.profiles) ? res.profiles : [];
+            const res = await sbRpc('nl_auth_status');
+            hasUsers = !!res?.has_users;
             if (res?.gemini_model) db.sharedApi.model = res.gemini_model;
           } catch (err) {
-            showToast(`Cloud connection error: ${err.message}`, 'error');
-            cloudProfiles = [];
+            // Seamless fallback if nl_auth_status SQL patch has not been run yet
+            try {
+              const res2 = await sbRpc('nl_list_profiles');
+              cloudProfiles = Array.isArray(res2?.profiles) ? res2.profiles : [];
+              hasUsers = cloudProfiles.length > 0;
+              if (res2?.gemini_model) db.sharedApi.model = res2.gemini_model;
+            } catch (err2) {
+              showToast(`Cloud connection error: ${err2.message}`, 'error');
+              hasUsers = true;
+            }
           }
         }
 
-        const list = CLOUD_ENABLED ? cloudProfiles : db.users;
-        if (!list.length) {
-          document.getElementById('authSubtitle').textContent = 'Set up your Admin profile to get started';
+        if (!hasUsers) {
+          document.getElementById('authSubtitle').textContent = 'Set up your Admin account to get started';
           document.getElementById('adminSetupCard').classList.remove('hidden');
-          document.getElementById('profilePickerCard').classList.add('hidden');
+          document.getElementById('usernameLoginCard').classList.add('hidden');
         } else {
           document.getElementById('authSubtitle').textContent = CLOUD_ENABLED
-            ? 'Cloud Sync Active — Select your profile'
-            : 'Select your profile to continue tracking';
+            ? 'Cloud Sync Active — Sign in privately'
+            : 'Sign in with your username and password';
           document.getElementById('adminSetupCard').classList.add('hidden');
-          document.getElementById('profilePickerCard').classList.remove('hidden');
-          renderProfilePicker();
+          document.getElementById('usernameLoginCard').classList.remove('hidden');
+          document.getElementById('loginUsernameInput').value = '';
+          document.getElementById('loginPassInput').value = '';
+          document.getElementById('loginErrorBox').classList.add('hidden');
+          setTimeout(() => document.getElementById('loginUsernameInput').focus(), 40);
         }
         if (window.lucide) lucide.createIcons();
-      }
-
-      function renderProfilePicker() {
-        const pickerList = CLOUD_ENABLED ? cloudProfiles : db.users;
-        document.getElementById('authUserCountBadge').textContent = `${pickerList.length} / ${MAX_USERS} users`;
-        const grid = document.getElementById('profileCardsGrid');
-        grid.innerHTML = pickerList.map(u => {
-          const isSelected = u.id === selectedLoginUserId;
-          const initial = (u.name || 'U').trim().charAt(0).toUpperCase();
-          return `
-            <button type="button" data-pick-user="${u.id}" class="group rounded-2xl p-4 border-2 text-center transition-all flex flex-col items-center gap-2 ${isSelected ? 'border-emerald-600 bg-emerald-50/70 shadow-sm' : 'border-slate-200 bg-white hover:border-emerald-400'}">
-              <div class="w-14 h-14 rounded-2xl text-white font-extrabold text-xl flex items-center justify-center shadow-sm" style="background:${escapeHtml(u.color || '#059669')}">
-                ${escapeHtml(initial)}
-              </div>
-              <div class="w-full min-w-0">
-                <div class="text-sm font-bold text-slate-900 truncate">${escapeHtml(u.name)}</div>
-                <div class="text-[10px] font-semibold mt-0.5 ${u.role === 'admin' ? 'text-emerald-700' : 'text-slate-400'}">
-                  ${u.role === 'admin' ? 'Admin' : 'Member'}
-                </div>
-              </div>
-            </button>
-          `;
-        }).join('');
-
-        grid.querySelectorAll('[data-pick-user]').forEach(btn => {
-          btn.addEventListener('click', () => {
-            selectedLoginUserId = btn.dataset.pickUser;
-            renderProfilePicker();
-            const u = (CLOUD_ENABLED ? cloudProfiles : db.users).find(x => x.id === selectedLoginUserId);
-            if (!u) return;
-            const form = document.getElementById('profileLoginForm');
-            form.classList.remove('hidden');
-            const av = document.getElementById('loginAvatar');
-            av.textContent = (u.name || 'U').trim().charAt(0).toUpperCase();
-            av.style.background = u.color || '#059669';
-            document.getElementById('loginSelectedName').textContent = u.name;
-            document.getElementById('loginAdminBadge').classList.toggle('hidden', u.role !== 'admin');
-            document.getElementById('loginPassInput').value = '';
-            document.getElementById('loginErrorBox').classList.add('hidden');
-            setTimeout(() => document.getElementById('loginPassInput').focus(), 40);
-          });
-        });
-
-        if (!selectedLoginUserId) {
-          document.getElementById('profileLoginForm').classList.add('hidden');
-        }
       }
 
       function enterAppAs(userId, staySignedIn = true) {
@@ -2112,34 +2077,52 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
         showToast(`Welcome, ${name}! Admin profile created.`);
       });
 
-      // Profile Login
-      document.getElementById('cancelProfileSelectBtn').addEventListener('click', () => {
-        selectedLoginUserId = null;
-        renderProfilePicker();
-      });
+      // Private Username Login
       document.getElementById('toggleLoginPassBtn').addEventListener('click', () => {
         const inp = document.getElementById('loginPassInput');
         inp.type = inp.type === 'password' ? 'text' : 'password';
       });
-      document.getElementById('profileLoginForm').addEventListener('submit', async e => {
+      document.getElementById('usernameLoginForm').addEventListener('submit', async e => {
         e.preventDefault();
-        const u = (CLOUD_ENABLED ? cloudProfiles : db.users).find(x => x.id === selectedLoginUserId);
         const err = document.getElementById('loginErrorBox');
-        if (!u) return;
-
-        const now = Date.now();
-        const tracker = failedLoginAttempts[u.id] || { count: 0, lockUntil: 0 };
-        if (tracker.lockUntil > now) {
-          const secs = Math.ceil((tracker.lockUntil - now) / 1000);
-          err.textContent = `Too many wrong attempts. Try again in ${secs}s.`;
+        const username = document.getElementById('loginUsernameInput').value.trim();
+        const pass = document.getElementById('loginPassInput').value;
+        if (!username || !pass) {
+          err.textContent = 'Please enter both username and password.';
           err.classList.remove('hidden');
           return;
         }
 
-        const pass = document.getElementById('loginPassInput').value;
+        const key = username.toLowerCase();
+        const now = Date.now();
+        const tracker = failedLoginAttempts[key] || { count: 0, lockUntil: 0 };
+        if (tracker.lockUntil > now) {
+          const secs = Math.ceil((tracker.lockUntil - now) / 1000);
+          err.textContent = `Too many failed attempts. Try again in ${secs}s.`;
+          err.classList.remove('hidden');
+          return;
+        }
+
+        const btn = document.getElementById('loginSubmitBtn');
+        const origHtml = btn.innerHTML;
+        btn.disabled = true;
+        btn.textContent = 'Signing in...';
+
         if (CLOUD_ENABLED) {
           try {
-            const res = await sbRpc('nl_login', { p_user_id: u.id, p_password: pass });
+            let res;
+            try {
+              res = await sbRpc('nl_login_by_username', { p_username: username, p_password: pass });
+            } catch (rpcErr) {
+              const msg = String(rpcErr.message || '');
+              if (msg.includes('nl_login_by_username') && (msg.includes('Could not find') || msg.includes('does not exist'))) {
+                const matched = cloudProfiles.find(x => (x.name || '').trim().toLowerCase() === key);
+                if (!matched) throw new Error('Invalid username or password.');
+                res = await sbRpc('nl_login', { p_user_id: matched.id, p_password: pass });
+              } else {
+                throw rpcErr;
+              }
+            }
             cloudToken = res.token;
             cloudAuthUser = res.user;
             cloudViewUser = res.user;
@@ -2150,6 +2133,7 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
               if (stay) localStorage.setItem(SESSION_TOKEN_KEY, cloudToken);
               else localStorage.removeItem(SESSION_TOKEN_KEY);
             } catch (e) {}
+            failedLoginAttempts[key] = { count: 0, lockUntil: 0 };
             loggedInUserId = res.user.id;
             viewingUserId = res.user.id;
             selectedLoginUserId = null;
@@ -2157,25 +2141,41 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
             mountActiveUser();
             showToast(`Signed in as ${res.user.name}`);
           } catch (err2) {
-            err.textContent = err2.message || 'Incorrect password.';
+            tracker.count += 1;
+            if (tracker.count >= 5) {
+              tracker.lockUntil = now + 30000;
+              tracker.count = 0;
+            }
+            failedLoginAttempts[key] = tracker;
+            err.textContent = 'Invalid username or password.';
             err.classList.remove('hidden');
+          } finally {
+            btn.disabled = false;
+            btn.innerHTML = origHtml;
+            if (window.lucide) lucide.createIcons();
           }
           return;
         }
-        const hash = await hashPassword(pass, u.salt);
-        if (hash !== u.passwordHash) {
+
+        const u = db.users.find(x => (x.name || '').trim().toLowerCase() === key);
+        const hash = u ? await hashPassword(pass, u.salt) : '';
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
+        if (window.lucide) lucide.createIcons();
+
+        if (!u || hash !== u.passwordHash) {
           tracker.count += 1;
           if (tracker.count >= 5) {
             tracker.lockUntil = now + 30000;
             tracker.count = 0;
           }
-          failedLoginAttempts[u.id] = tracker;
-          err.textContent = 'Incorrect password. Please try again.';
+          failedLoginAttempts[key] = tracker;
+          err.textContent = 'Invalid username or password.';
           err.classList.remove('hidden');
           return;
         }
 
-        failedLoginAttempts[u.id] = { count: 0, lockUntil: 0 };
+        failedLoginAttempts[key] = { count: 0, lockUntil: 0 };
         err.classList.add('hidden');
         const stay = document.getElementById('staySignedInCheck').checked;
         selectedLoginUserId = null;
