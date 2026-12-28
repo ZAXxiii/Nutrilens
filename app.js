@@ -3456,14 +3456,24 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
       });
       document.getElementById('stickyQuickAddBtn').addEventListener('click', () => openMealModal('log', 'lunch'));
 
+      let stickyBarLastShown = null;
+      let stickyBarRaf = 0;
+      const stickyBarEl = document.getElementById('stickyMacroBar');
       function updateStickyMacroBarVisibility() {
-        const bar = document.getElementById('stickyMacroBar');
-        if (!bar) return;
+        if (!stickyBarEl) return;
         const show = (activeTab === 'today' || activeTab === 'planner') && window.scrollY > 200;
-        bar.classList.toggle('bar-visible', show);
-        bar.classList.toggle('bar-hidden', !show);
+        if (show === stickyBarLastShown) return;
+        stickyBarLastShown = show;
+        stickyBarEl.classList.toggle('bar-visible', show);
+        stickyBarEl.classList.toggle('bar-hidden', !show);
       }
-      window.addEventListener('scroll', updateStickyMacroBarVisibility, { passive: true });
+      window.addEventListener('scroll', () => {
+        if (stickyBarRaf) return;
+        stickyBarRaf = requestAnimationFrame(() => {
+          stickyBarRaf = 0;
+          updateStickyMacroBarVisibility();
+        });
+      }, { passive: true });
       document.getElementById('goToApiBtn').addEventListener('click', () => switchTab(isAdminSession() ? 'admin' : 'settings'));
       document.getElementById('themeToggleBtn').addEventListener('click', () => {
         applyTheme(document.documentElement.classList.contains('dark') ? 'light' : 'dark', true);
