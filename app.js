@@ -925,11 +925,6 @@
         document.getElementById('textMealInput').value = '';
         document.getElementById('scanNotesInput').value = '';
 
-        // Header identity
-        const av = document.getElementById('headerUserAvatar');
-        av.textContent = (viewUser.name || 'U').trim().charAt(0).toUpperCase();
-        av.style.background = viewUser.color || '#059669';
-        document.getElementById('headerUserName').textContent = viewUser.name;
 
         // Admin tab visibility
         const isAdmin = isAdminSession();
@@ -3417,8 +3412,8 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
         showToast(`Signed in as ${u.name}`);
       });
 
-      // Lock / Switch User & Exit Impersonation
-      document.getElementById('switchUserBtn').addEventListener('click', async () => {
+      // Sign Out & Exit Impersonation
+      async function performSignOut() {
         if (CLOUD_ENABLED && cloudToken) {
           try { await sbRpc('nl_logout', { p_token: cloudToken }); } catch (e) {}
           cloudToken = null;
@@ -3433,7 +3428,7 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
         db.session = { loggedInUserId: null, staySignedIn: false };
         saveDB();
         showAuthScreen();
-      });
+      }
       document.getElementById('exitImpersonateBtn').addEventListener('click', async () => {
         if (CLOUD_ENABLED && cloudToken) {
           try {
@@ -3495,9 +3490,7 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
       document.getElementById('accountThemeToggleBtn').addEventListener('click', () => {
         applyTheme(document.documentElement.classList.contains('dark') ? 'light' : 'dark', true);
       });
-      document.getElementById('accountSignOutBtn').addEventListener('click', () => {
-        document.getElementById('switchUserBtn').click();
-      });
+      document.getElementById('accountSignOutBtn').addEventListener('click', performSignOut);
       document.getElementById('openRecipeCalcModalBtn').addEventListener('click', openRecipeCalcModal);
       document.getElementById('closeRecipeCalcBtn').addEventListener('click', closeRecipeCalcModal);
       document.getElementById('cancelRecipeCalcBtn').addEventListener('click', closeRecipeCalcModal);
@@ -4408,7 +4401,6 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
         }
         saveDB();
         document.getElementById('adminEditModal').classList.add('hidden');
-        if (u.id === viewingUserId) document.getElementById('headerUserName').textContent = u.name;
         renderAdminPanel();
         showToast(`Updated ${u.name}`);
       });
