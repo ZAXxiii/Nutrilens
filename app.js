@@ -881,6 +881,7 @@
       async function showAuthScreen() {
         stopCameraStream();
         stopBarcodeScanner();
+        if (typeof stopAdminBarcodeCam === 'function') stopAdminBarcodeCam();
         // Keep the login screen isolated from inside-app user card style / text scale
         document.documentElement.classList.remove('style-compact', 'style-glass', 'text-scale-lg');
         document.getElementById('appShell').classList.add('hidden');
@@ -4493,8 +4494,168 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
         showToast(`Created ${chosenRole === 'subadmin' ? 'Sub-Admin ' : ''}"${name}" (${plan.calorieTarget} kcal · ${plan.proteinTarget}g P)`);
       });
 
-      // Admin Custom Barcode Database CRUD
+      // Admin Custom Barcode Database CRUD + Camera Barcode & Nutrition Label Auto-Fill
       let cloudBarcodes = [];
+      let adminBcScanner = null;
+      let adminBcCamRunning = false;
+
+      async function stopAdminBarcodeCam() {
+        const box = document.getElementById('adminBcCamBox');
+        if (box) box.classList.add('hidden');
+        if (adminBcScanner && adminBcCamRunning) {
+          try { await adminBcScanner.stop(); } catch (e) {}
+          try { adminBcScanner.clear(); } catch (e) {}
+        }
+        adminBcScanner = null;
+        adminBcCamRunning = false;
+      }
+
+      async function startAdminBarcodeCam() {
+        if (typeof Html5Qrcode === 'undefined') {
+          showToast('Barcode camera library not loaded', 'error');
+          return;
+        }
+        await stopBarcodeScanner();
+        await stopAdminBarcodeCam();
+        const box = document.getElementById('adminBcCamBox');
+        if (box) box.classList.remove('hidden');
+        try {
+          adminBcScanner = new Html5Qrcode('adminBcReader');
+          adminBcCamRunning = true;
+          await adminBcScanner.start(
+            { facingMode: 'environment' },
+            { fps: 10, qrbox: { width: 240, height: 120 } },
+            async decodedText => {
+              const code = String(decodedText || '').replace(/[^0-9]/g, '');
+              if (code.length < 6) return;
+              document.getElementById('bcCodeInput').value = code;
+              await stopAdminBarcodeCam();
+              showToast(`Scanned barcode: ${code}`);
+            },
+            () => {}
+          );
+        } catch (err) {
+          await stopAdminBarcodeCam();
+          showToast('Camera unavailable — enter barcode digits manually', 'error');
+        }
+      }
+
+      function compressLabelPhoto(file) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onerror = () => reject(new Error('Could not read image file'));
+          reader.onload = () => {
+            const img = new Image();
+            img.onerror = () => reject(new Error('Invalid image'));
+            img.onload = () => {
+              const maxDim = 1400;
+              const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+              const canvas = document.createElement('canvas');
+              canvas.width = Math.round(img.width * scale);
+              canvas.height = Math.round(img.height * scale);
+              canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+              const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
+              resolve({ base64: dataUrl.split(',')[1], mime: 'image/jpeg' });
+            };
+            img.src = reader.result;
+          };
+          reader.readAsDataURL(file);
+        });
+      }
+
+      async function scanNutritionLabelForAdmin(file) {
+        if (!file) return;
+        const statusEl = document.getElementById('bcScanStatusText');
+        const scanBtn = document.getElementById('bcScanLabelBtn');
+        if (scanBtn) scanBtn.disabled = true;
+        if (statusEl) statusEl.textContent = 'Reading nutrition label...';
+        try {
+          const { base64, mime } = await compressLabelPhoto(file);
+          const labelInstruction = 'IMPORTANT: This is a packaged food Nutrition Facts label. Read the exact printed PER 100g values (NOT per serving) for calories (kcal), protein (g), carbs (g), fat (g), and fiber (g). If only per-serving is printed, convert mathematically to per 100g. Put the brand + product name in "name", and put the printed serving size in "serving" (for example "1 bowl (50g)" or "40g").';
+          let parsed = null;
+
+          if (CLOUD_ENABLED && PROXY_URL && cloudToken) {
+            const resp = await fetch(PROXY_URL, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'apikey': SB_KEY,
+                'Authorization': `Bearer ${SB_KEY}`
+              },
+              body: JSON.stringify({
+                sessionToken: cloudToken,
+                mode: 'photo',
+                photoNote: labelInstruction,
+                imageBase64: base64,
+                imageMime: mime
+              })
+            });
+            const data = await resp.json().catch(() => ({}));
+            if (!resp.ok || data.error) throw new Error(data.error || `Scan failed (${resp.status})`);
+            parsed = data.result || data;
+          } else if (db.sharedApi?.apiKey && db.sharedApi.apiKey.trim().length > 10) {
+            const model = db.sharedApi.model || 'gemini-3.8-flash';
+            const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(db.sharedApi.apiKey.trim())}`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                contents: [{
+                  parts: [
+                    { text: `${labelInstruction} Return ONLY valid JSON: {"name":"Product Name","serving":"1 bowl (50g)","calories":400,"protein":20,"carbs":55,"fat":8,"fiber":6}` },
+                    { inline_data: { mime_type: mime, data: base64 } }
+                  ]
+                }],
+                generationConfig: { responseMimeType: 'application/json', temperature: 0.1 }
+              })
+            });
+            const j = await resp.json();
+            const txt = j?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+            const m = txt.match(/\{[\s\S]*\}/);
+            if (!m) throw new Error('Could not parse label response');
+            parsed = JSON.parse(m[0]);
+          } else {
+            throw new Error('Connect Cloud or set a Gemini API key to scan labels.');
+          }
+
+          if (!parsed) throw new Error('Could not read nutrition values from photo.');
+          if (parsed.name && !document.getElementById('bcNameInput').value.trim()) {
+            document.getElementById('bcNameInput').value = String(parsed.name).trim();
+          }
+          if (parsed.serving) {
+            const sStr = String(parsed.serving).trim();
+            document.getElementById('bcServingLabelInput').value = sStr;
+            const gMatch = sStr.match(/(\d+(?:\.\d+)?)\s*(?:g|gm|gms|grams|ml)/i);
+            if (gMatch) document.getElementById('bcServingGInput').value = String(Math.round(Number(gMatch[1])));
+          }
+          if (parsed.calories != null) document.getElementById('bcKcalInput').value = String(Math.round(Number(parsed.calories) * 10) / 10);
+          if (parsed.protein != null) document.getElementById('bcProInput').value = String(Math.round(Number(parsed.protein) * 10) / 10);
+          if (parsed.carbs != null) document.getElementById('bcCarbInput').value = String(Math.round(Number(parsed.carbs) * 10) / 10);
+          if (parsed.fat != null) document.getElementById('bcFatInput').value = String(Math.round(Number(parsed.fat) * 10) / 10);
+          if (parsed.fiber != null) document.getElementById('bcFibInput').value = String(Math.round(Number(parsed.fiber) * 10) / 10);
+          updateBarcodeServingPreview();
+          if (statusEl) statusEl.textContent = 'Auto-filled from label — review & tap Save!';
+          showToast('Nutrition label scanned! Review values & save.');
+        } catch (err) {
+          if (statusEl) statusEl.textContent = '';
+          showToast(err.message || 'Could not read nutrition label', 'error');
+        } finally {
+          if (scanBtn) scanBtn.disabled = false;
+          const fi = document.getElementById('bcLabelFileInput');
+          if (fi) fi.value = '';
+        }
+      }
+
+      document.getElementById('bcScanBarcodeBtn')?.addEventListener('click', startAdminBarcodeCam);
+      document.getElementById('bcStopCamBtn')?.addEventListener('click', stopAdminBarcodeCam);
+      document.getElementById('bcScanLabelBtn')?.addEventListener('click', () => {
+        document.getElementById('bcLabelFileInput')?.click();
+      });
+      document.getElementById('bcLabelFileInput')?.addEventListener('change', e => {
+        const f = e.target.files?.[0];
+        if (f) scanNutritionLabelForAdmin(f);
+      });
+
+
       function updateBarcodeServingPreview() {
         const el = document.getElementById('bcServingPreview');
         if (!el) return;

@@ -39,7 +39,7 @@
       }
     };
   </script>
-    <link rel="stylesheet" href="styles.css?v=27" />
+    <link rel="stylesheet" href="styles.css?v=28" />
 </head>
 <body class="min-h-screen flex flex-col">
 
@@ -1542,6 +1542,27 @@
           </div>
 
           <form id="adminBarcodeForm" class="space-y-3 bg-slate-50/80 border border-slate-200/80 rounded-2xl p-4">
+            <!-- Quick Camera Fill Buttons -->
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="bcScanBarcodeBtn" type="button" class="px-3 py-1.5 rounded-xl bg-white hover:bg-amber-50 border border-amber-300 text-amber-800 text-xs font-bold flex items-center gap-1.5 transition-all">
+                <i data-lucide="scan-barcode" class="w-3.5 h-3.5"></i> Scan Barcode
+              </button>
+              <button id="bcScanLabelBtn" type="button" class="px-3 py-1.5 rounded-xl bg-white hover:bg-emerald-50 border border-emerald-300 text-emerald-800 text-xs font-bold flex items-center gap-1.5 transition-all">
+                <i data-lucide="camera" class="w-3.5 h-3.5"></i> Scan Nutrition Label
+              </button>
+              <input id="bcLabelFileInput" type="file" accept="image/*" capture="environment" class="hidden" />
+              <span id="bcScanStatusText" class="text-[11px] font-semibold text-slate-500"></span>
+            </div>
+
+            <!-- Inline Admin Barcode Camera Box -->
+            <div id="adminBcCamBox" class="hidden rounded-2xl border border-amber-200 bg-slate-900 p-3 space-y-2">
+              <div id="adminBcReader" class="w-full max-w-sm mx-auto rounded-xl overflow-hidden"></div>
+              <div class="flex items-center justify-between text-xs text-slate-300">
+                <span>Point rear camera at product barcode...</span>
+                <button id="bcStopCamBtn" type="button" class="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold">Stop</button>
+              </div>
+            </div>
+
             <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
               <div class="sm:col-span-4">
                 <label for="bcCodeInput" class="block text-[11px] font-semibold text-slate-600 mb-1">Barcode Number</label>
@@ -1884,6 +1905,6 @@
   <div id="toastWrap" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
     <script src="config.js"></script>
-  <script src="app.js?v=27"></script>
+  <script src="app.js?v=28"></script>
 </body>
 </html>
