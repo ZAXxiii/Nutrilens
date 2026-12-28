@@ -828,9 +828,43 @@
         if (CLOUD_ENABLED) return cloudViewUser || cloudAuthUser;
         return db.users.find(u => u.id === viewingUserId) || getLoggedInUser();
       }
-      function isAdminSession() {
+      const ADMIN_PERM_META = [
+        { key: 'create_users', label: 'Create' },
+        { key: 'manage_users', label: 'Manage' },
+        { key: 'inspect_users', label: 'Inspect' },
+        { key: 'manage_controls', label: 'Controls' },
+        { key: 'manage_api', label: 'API' },
+        { key: 'export_data', label: 'Export' }
+      ];
+      function isSuperAdmin() {
         const u = getLoggedInUser();
         return !!(u && u.role === 'admin');
+      }
+      function isAdminSession() {
+        const u = getLoggedInUser();
+        return !!(u && (u.role === 'admin' || u.role === 'subadmin'));
+      }
+      function hasAdminPerm(perm) {
+        const u = getLoggedInUser();
+        if (!u) return false;
+        if (u.role === 'admin') return true;
+        if (u.role === 'subadmin') return !!(u.permissions && u.permissions[perm]);
+        return false;
+      }
+      function readPermCheckboxes(prefix) {
+        const out = {};
+        ADMIN_PERM_META.forEach(p => {
+          const el = document.getElementById(`${prefix}${p.key}`);
+          if (el && el.checked) out[p.key] = true;
+        });
+        return out;
+      }
+      function writePermCheckboxes(prefix, perms) {
+        const map = perms || {};
+        ADMIN_PERM_META.forEach(p => {
+          const el = document.getElementById(`${prefix}${p.key}`);
+          if (el) el.checked = !!map[p.key];
+        });
       }
       function getUserData() {
         if (CLOUD_ENABLED) {
@@ -960,7 +994,7 @@
         if (CLOUD_ENABLED || (db.sharedApi?.apiKey && db.sharedApi.apiKey.trim().length > 10)) {
           dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
           txt.textContent = CLOUD_ENABLED ? 'Cloud Connected' : 'Live';
-          btn.className = 'px-2.5 py-1.5 rounded-full text-xs font-semibold border border-emerald-200 bg-emerald-50 text-emerald-800 transition-all flex items-center gap-1.5';
+          btn.className = 'px-2.5 py-1.5 rounded-full text-xs font-semibold border border-emerald-200 bg-emerald-50 text-emerald-800 flex items-center gap-1.5 select-none pointer-events-none';
         } else {
           dot.className = 'w-2 h-2 rounded-full bg-amber-500';
           txt.textContent = 'Demo Mode';
@@ -2709,7 +2743,7 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
           av.textContent = (u.name || 'U').trim().charAt(0).toUpperCase();
           av.style.background = u.color || '#059669';
           document.getElementById('accountUserName').textContent = u.name || 'User';
-          document.getElementById('accountRoleBadge').textContent = u.role === 'admin' ? 'Admin' : 'Member';
+          document.getElementById('accountRoleBadge').textContent = u.role === 'admin' ? 'Super Admin' : (u.role === 'subadmin' ? 'Sub-Admin' : 'Member');
         }
         const notice = document.getElementById('userApiNotice');
         if (notice) {
@@ -2814,6 +2848,25 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
 
       async function renderAdminPanel() {
         if (!isAdminSession()) return;
+        const superAdmin = isSuperAdmin();
+        const canApi = hasAdminPerm('manage_api');
+        const canControls = hasAdminPerm('manage_controls');
+        const canCreate = hasAdminPerm('create_users');
+        const canManage = hasAdminPerm('manage_users');
+        const canInspect = hasAdminPerm('inspect_users');
+        const canExport = hasAdminPerm('export_data');
+
+        document.getElementById('adminApiBox')?.classList.toggle('hidden', !canApi);
+        document.getElementById('adminControlsCard')?.classList.toggle('hidden', !canControls);
+        document.getElementById('adminCreateUserCard')?.classList.toggle('hidden', !canCreate);
+        document.getElementById('adminExportAllBtn')?.classList.toggle('hidden', !canExport);
+        document.getElementById('newUserRoleWrap')?.classList.toggle('hidden', !superAdmin);
+        const listCard = document.getElementById('adminUsersListCard');
+        if (listCard) {
+          listCard.classList.toggle('lg:col-span-7', canCreate);
+          listCard.classList.toggle('lg:col-span-12', !canCreate);
+        }
+
         const apiInp = document.getElementById('apiKeyInput');
         const modSel = document.getElementById('modelSelect');
         if (apiInp) apiInp.value = db.sharedApi?.apiKey || '';
@@ -2863,18 +2916,20 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
                   <div class="min-w-0">
                     <div class="flex items-center gap-1.5 flex-wrap">
                       <span class="text-sm font-bold text-slate-900 truncate">${escapeHtml(u.name)}</span>
-                      ${u.role === 'admin' ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">ADMIN</span>' : ''}
+                      ${u.role === 'admin' ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">SUPER ADMIN</span>' : ''}
+                      ${u.role === 'subadmin' ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-violet-100 text-violet-800">SUB-ADMIN</span>' : ''}
                       ${isSusp ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">SUSPENDED</span>' : ''}
                     </div>
                     <div class="text-xs text-slate-500">${calTarget} kcal target • ${logCount} meals • ${loggedDays} active days</div>
+                    ${u.role === 'subadmin' ? `<div class="flex flex-wrap gap-1 mt-1">${ADMIN_PERM_META.filter(p => u.permissions && u.permissions[p.key]).map(p => `<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-violet-50 text-violet-700 border border-violet-200/80">${p.label}</span>`).join('') || '<span class="text-[10px] text-slate-400">View-only access</span>'}</div>` : ''}
                   </div>
                 </div>
                 <div class="flex flex-wrap items-center gap-1.5 shrink-0">
-                  ${u.id !== loggedInUserId ? `<button data-admin-inspect="${u.id}" class="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold">Open</button>` : ''}
-                  <button data-admin-edit="${u.id}" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-semibold">Edit</button>
-                  ${u.role !== 'admin' ? `<button data-admin-signout="${u.id}" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-amber-50 hover:text-amber-700 text-slate-700 text-xs font-semibold" title="Revoke active login sessions">Sign Out</button>` : ''}
-                  ${u.role !== 'admin' ? `<button data-admin-suspend="${u.id}" data-suspended="${isSusp ? '1' : '0'}" class="px-2.5 py-1.5 rounded-lg ${isSusp ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800' : 'bg-amber-50 hover:bg-amber-100 text-amber-800'} text-xs font-semibold">${isSusp ? 'Unsuspend' : 'Suspend'}</button>` : ''}
-                  ${u.role !== 'admin' ? `<button data-admin-del="${u.id}" class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold">Delete</button>` : ''}
+                  ${canInspect && u.id !== loggedInUserId && (superAdmin || u.role === 'user') ? `<button data-admin-inspect="${u.id}" class="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold">Open</button>` : ''}
+                  ${canManage && (superAdmin || u.role === 'user') ? `<button data-admin-edit="${u.id}" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-semibold">Edit</button>` : ''}
+                  ${canManage && u.role !== 'admin' && (superAdmin || u.role === 'user') ? `<button data-admin-signout="${u.id}" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-amber-50 hover:text-amber-700 text-slate-700 text-xs font-semibold" title="Revoke active login sessions">Sign Out</button>` : ''}
+                  ${canManage && u.role !== 'admin' && (superAdmin || u.role === 'user') ? `<button data-admin-suspend="${u.id}" data-suspended="${isSusp ? '1' : '0'}" class="px-2.5 py-1.5 rounded-lg ${isSusp ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800' : 'bg-amber-50 hover:bg-amber-100 text-amber-800'} text-xs font-semibold">${isSusp ? 'Unsuspend' : 'Suspend'}</button>` : ''}
+                  ${canManage && u.role !== 'admin' && (superAdmin || u.role === 'user') ? `<button data-admin-del="${u.id}" class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold">Delete</button>` : ''}
                 </div>
               </div>
               <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500 pt-1.5 border-t border-slate-200/70">
@@ -2915,6 +2970,16 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
             document.getElementById('adminEditTitle').textContent = `Manage ${u.name}`;
             document.getElementById('adminEditName').value = u.name;
             document.getElementById('adminEditPass').value = '';
+            const roleWrap = document.getElementById('editUserRoleWrap');
+            const roleSel = document.getElementById('adminEditRole');
+            const permsWrap = document.getElementById('editUserPermsWrap');
+            const canEditRole = isSuperAdmin() && u.role !== 'admin';
+            if (roleWrap) roleWrap.classList.toggle('hidden', !canEditRole);
+            if (canEditRole && roleSel) {
+              roleSel.value = u.role === 'subadmin' ? 'subadmin' : 'user';
+              writePermCheckboxes('editPerm_', u.permissions || {});
+              if (permsWrap) permsWrap.classList.toggle('hidden', roleSel.value !== 'subadmin');
+            }
             document.getElementById('adminEditModal').classList.remove('hidden');
           });
         });
@@ -3448,7 +3513,6 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
       document.querySelectorAll('.nav-btn').forEach(btn => {
         btn.addEventListener('click', () => switchTab(btn.dataset.tab));
       });
-      document.getElementById('apiStatusBtn').addEventListener('click', () => switchTab(isAdminSession() ? 'admin' : 'account'));
       document.getElementById('heroScanBtn').addEventListener('click', () => switchTab('scan'));
       document.getElementById('calorieRingToggle').addEventListener('click', () => {
         ringShowEaten = !ringShowEaten;
@@ -4296,9 +4360,19 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
       });
       updateNewUserPreview(true);
 
+      document.getElementById('newUserRole')?.addEventListener('change', e => {
+        document.getElementById('newUserPermsWrap')?.classList.toggle('hidden', e.target.value !== 'subadmin');
+      });
+      document.getElementById('adminEditRole')?.addEventListener('change', e => {
+        document.getElementById('editUserPermsWrap')?.classList.toggle('hidden', e.target.value !== 'subadmin');
+      });
+
       document.getElementById('createUserForm').addEventListener('submit', async e => {
         e.preventDefault();
-        if (!isAdminSession()) return;
+        if (!hasAdminPerm('create_users')) {
+          showToast('You do not have permission to create accounts', 'error');
+          return;
+        }
         if (db.users.length >= MAX_USERS) {
           showToast(`Maximum of ${MAX_USERS} users reached`, 'error');
           return;
@@ -4334,6 +4408,9 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
           proteinPerKg: plan.proteinPerKg
         });
 
+        const chosenRole = isSuperAdmin() && document.getElementById('newUserRole')?.value === 'subadmin' ? 'subadmin' : 'user';
+        const chosenPerms = chosenRole === 'subadmin' ? readPermCheckboxes('newPerm_') : {};
+
         if (CLOUD_ENABLED) {
           try {
             await sbRpc('nl_admin_create_user', {
@@ -4341,12 +4418,15 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
               p_name: name,
               p_password: pass,
               p_color: selectedAvatarColor,
-              p_initial_data: initialData
+              p_initial_data: initialData,
+              p_role: chosenRole,
+              p_permissions: chosenPerms
             });
             document.getElementById('createUserForm').reset();
+            document.getElementById('newUserPermsWrap')?.classList.add('hidden');
             updateNewUserPreview(true);
             renderAdminPanel();
-            showToast(`Created "${name}" (${plan.calorieTarget} kcal · ${plan.proteinTarget}g P)`);
+            showToast(`Created ${chosenRole === 'subadmin' ? 'Sub-Admin ' : ''}"${name}" (${plan.calorieTarget} kcal · ${plan.proteinTarget}g P)`);
           } catch (err) {
             showToast(err.message, 'error');
           }
@@ -4357,7 +4437,8 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
         db.users.push({
           id: uid('user'),
           name,
-          role: 'user',
+          role: chosenRole,
+          permissions: chosenPerms,
           color: selectedAvatarColor,
           salt,
           passwordHash,
@@ -4366,26 +4447,36 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
         });
         saveDB();
         document.getElementById('createUserForm').reset();
+        document.getElementById('newUserPermsWrap')?.classList.add('hidden');
         updateNewUserPreview(true);
         renderAdminPanel();
-        showToast(`Created "${name}" (${plan.calorieTarget} kcal · ${plan.proteinTarget}g P)`);
+        showToast(`Created ${chosenRole === 'subadmin' ? 'Sub-Admin ' : ''}"${name}" (${plan.calorieTarget} kcal · ${plan.proteinTarget}g P)`);
       });
 
       document.getElementById('closeAdminEditBtn').addEventListener('click', () => document.getElementById('adminEditModal').classList.add('hidden'));
       document.getElementById('cancelAdminEditBtn').addEventListener('click', () => document.getElementById('adminEditModal').classList.add('hidden'));
       document.getElementById('adminEditForm').addEventListener('submit', async e => {
         e.preventDefault();
-        if (!isAdminSession()) return;
+        if (!hasAdminPerm('manage_users')) {
+          showToast('You do not have permission to edit users', 'error');
+          return;
+        }
         const targetId = document.getElementById('adminEditUserId').value;
         const newNameQuick = document.getElementById('adminEditName').value.trim();
         const newPassQuick = document.getElementById('adminEditPass').value;
+        const roleWrapVisible = !document.getElementById('editUserRoleWrap')?.classList.contains('hidden');
+        const nextRole = (isSuperAdmin() && roleWrapVisible) ? (document.getElementById('adminEditRole')?.value || null) : null;
+        const nextPerms = nextRole === 'subadmin' ? readPermCheckboxes('editPerm_') : (nextRole === 'user' ? {} : null);
+
         if (CLOUD_ENABLED) {
           try {
             await sbRpc('nl_admin_update_user', {
               p_token: cloudToken,
               p_target_id: targetId,
               p_name: newNameQuick,
-              p_new_password: newPassQuick || null
+              p_new_password: newPassQuick || null,
+              p_role: nextRole,
+              p_permissions: nextPerms
             });
             document.getElementById('adminEditModal').classList.add('hidden');
             renderAdminPanel();
@@ -4397,17 +4488,19 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
         }
         const u = db.users.find(x => x.id === targetId);
         if (!u) return;
-        const newName = document.getElementById('adminEditName').value.trim();
-        const newPass = document.getElementById('adminEditPass').value;
-        if (newName) u.name = newName;
-        if (newPass) {
-          if (newPass.length < 4) {
+        if (newNameQuick) u.name = newNameQuick;
+        if (newPassQuick) {
+          if (newPassQuick.length < 4) {
             showToast('Password must be at least 4 characters', 'error');
             return;
           }
           const salt = randomSalt();
           u.salt = salt;
-          u.passwordHash = await hashPassword(newPass, salt);
+          u.passwordHash = await hashPassword(newPassQuick, salt);
+        }
+        if (isSuperAdmin() && u.role !== 'admin' && nextRole) {
+          u.role = nextRole;
+          u.permissions = nextRole === 'subadmin' ? (nextPerms || {}) : {};
         }
         saveDB();
         document.getElementById('adminEditModal').classList.add('hidden');

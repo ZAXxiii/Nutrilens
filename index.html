@@ -39,7 +39,7 @@
       }
     };
   </script>
-    <link rel="stylesheet" href="styles.css?v=23" />
+    <link rel="stylesheet" href="styles.css?v=25" />
 </head>
 <body class="min-h-screen flex flex-col">
 
@@ -201,10 +201,10 @@
           <button id="themeToggleBtn" type="button" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 border border-slate-200/80 text-slate-700 flex items-center justify-center transition-all" title="Toggle Dark Mode" aria-label="Toggle Dark Mode">
             <i data-lucide="moon" class="w-4 h-4"></i>
           </button>
-          <button id="apiStatusBtn" class="px-2.5 py-1.5 rounded-full text-xs font-semibold border transition-all flex items-center gap-1.5">
+          <div id="apiStatusBtn" class="px-2.5 py-1.5 rounded-full text-xs font-semibold border flex items-center gap-1.5 select-none pointer-events-none" aria-label="Connection status">
             <span id="apiStatusDot" class="w-2 h-2 rounded-full bg-amber-500"></span>
             <span id="apiStatusText" class="hidden sm:inline">Demo Mode</span>
-          </button>
+          </div>
         </div>
       </div>
 
@@ -1325,7 +1325,7 @@
         </div>
 
         <!-- Global Announcement & Per-User Scan Quota -->
-        <div class="card p-6 space-y-4">
+        <div id="adminControlsCard" class="card p-6 space-y-4">
           <div class="flex items-center gap-2.5">
             <div class="w-10 h-10 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center">
               <i data-lucide="sliders-horizontal" class="w-5 h-5"></i>
@@ -1365,7 +1365,7 @@
 
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <!-- Create User Form -->
-          <div class="card p-6 lg:col-span-5 space-y-4">
+          <div id="adminCreateUserCard" class="card p-6 lg:col-span-5 space-y-4">
             <div class="flex items-center gap-2.5">
               <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
                 <i data-lucide="user-plus" class="w-5 h-5"></i>
@@ -1391,6 +1391,28 @@
               <div>
                 <label class="block text-xs font-semibold text-slate-700 mb-1">Avatar Color</label>
                 <div id="colorPickerRow" class="flex items-center gap-1.5 pt-0.5"></div>
+              </div>
+
+              <!-- Role & Delegated Permissions (Super Admin Only) -->
+              <div id="newUserRoleWrap" class="hidden pt-2 border-t border-slate-100 space-y-2.5">
+                <div>
+                  <label for="newUserRole" class="block text-xs font-semibold text-slate-700 mb-1">Account Role</label>
+                  <select id="newUserRole" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                    <option value="user" selected>Regular Member (Standard User)</option>
+                    <option value="subadmin">Sub-Admin (Custom Access)</option>
+                  </select>
+                </div>
+                <div id="newUserPermsWrap" class="hidden p-3 rounded-xl bg-violet-50/70 border border-violet-200/80 space-y-2">
+                  <p class="text-[11px] font-bold uppercase tracking-wide text-violet-800">Sub-Admin Permissions</p>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-slate-700">
+                    <label class="flex items-center gap-2 cursor-pointer select-none"><input id="newPerm_create_users" type="checkbox" checked class="w-3.5 h-3.5 accent-violet-600 rounded" /><span>Create accounts</span></label>
+                    <label class="flex items-center gap-2 cursor-pointer select-none"><input id="newPerm_manage_users" type="checkbox" class="w-3.5 h-3.5 accent-violet-600 rounded" /><span>Edit / Suspend / Delete</span></label>
+                    <label class="flex items-center gap-2 cursor-pointer select-none"><input id="newPerm_inspect_users" type="checkbox" class="w-3.5 h-3.5 accent-violet-600 rounded" /><span>Open user profiles</span></label>
+                    <label class="flex items-center gap-2 cursor-pointer select-none"><input id="newPerm_manage_controls" type="checkbox" class="w-3.5 h-3.5 accent-violet-600 rounded" /><span>Notices &amp; Scan limits</span></label>
+                    <label class="flex items-center gap-2 cursor-pointer select-none"><input id="newPerm_manage_api" type="checkbox" class="w-3.5 h-3.5 accent-violet-600 rounded" /><span>Gemini API settings</span></label>
+                    <label class="flex items-center gap-2 cursor-pointer select-none"><input id="newPerm_export_data" type="checkbox" class="w-3.5 h-3.5 accent-violet-600 rounded" /><span>Export backups</span></label>
+                  </div>
+                </div>
               </div>
 
               <div class="pt-2 border-t border-slate-100 space-y-2.5">
@@ -1486,7 +1508,7 @@
           </div>
 
           <!-- Manage Users List -->
-          <div class="card p-6 lg:col-span-7 space-y-4">
+          <div id="adminUsersListCard" class="card p-6 lg:col-span-7 space-y-4">
             <div class="flex items-center justify-between">
               <h2 class="text-base font-bold text-slate-900">All User Profiles</h2>
               <button id="adminExportAllBtn" type="button" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 flex items-center gap-1.5">
@@ -1552,6 +1574,26 @@
         <div>
           <label class="block text-xs font-semibold text-slate-600 mb-1">New Password (leave blank to keep current)</label>
           <input id="adminEditPass" type="password" minlength="4" placeholder="Enter new password..." class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm" />
+        </div>
+        <div id="editUserRoleWrap" class="hidden pt-2 border-t border-slate-100 space-y-2.5">
+          <div>
+            <label for="adminEditRole" class="block text-xs font-semibold text-slate-600 mb-1">Role &amp; Access</label>
+            <select id="adminEditRole" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold bg-white">
+              <option value="user">Regular Member (Standard User)</option>
+              <option value="subadmin">Sub-Admin (Custom Access)</option>
+            </select>
+          </div>
+          <div id="editUserPermsWrap" class="hidden p-3 rounded-xl bg-violet-50/70 border border-violet-200/80 space-y-2">
+            <p class="text-[11px] font-bold uppercase tracking-wide text-violet-800">Granted Permissions</p>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-slate-700">
+              <label class="flex items-center gap-2 cursor-pointer select-none"><input id="editPerm_create_users" type="checkbox" class="w-3.5 h-3.5 accent-violet-600 rounded" /><span>Create accounts</span></label>
+              <label class="flex items-center gap-2 cursor-pointer select-none"><input id="editPerm_manage_users" type="checkbox" class="w-3.5 h-3.5 accent-violet-600 rounded" /><span>Edit / Suspend / Delete</span></label>
+              <label class="flex items-center gap-2 cursor-pointer select-none"><input id="editPerm_inspect_users" type="checkbox" class="w-3.5 h-3.5 accent-violet-600 rounded" /><span>Open user profiles</span></label>
+              <label class="flex items-center gap-2 cursor-pointer select-none"><input id="editPerm_manage_controls" type="checkbox" class="w-3.5 h-3.5 accent-violet-600 rounded" /><span>Notices &amp; Scan limits</span></label>
+              <label class="flex items-center gap-2 cursor-pointer select-none"><input id="editPerm_manage_api" type="checkbox" class="w-3.5 h-3.5 accent-violet-600 rounded" /><span>Gemini API settings</span></label>
+              <label class="flex items-center gap-2 cursor-pointer select-none"><input id="editPerm_export_data" type="checkbox" class="w-3.5 h-3.5 accent-violet-600 rounded" /><span>Export backups</span></label>
+            </div>
+          </div>
         </div>
         <div class="flex items-center justify-end gap-2 pt-2">
           <button type="button" id="cancelAdminEditBtn" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">Cancel</button>
@@ -1756,6 +1798,6 @@
   <div id="toastWrap" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
     <script src="config.js"></script>
-  <script src="app.js?v=23"></script>
+  <script src="app.js?v=25"></script>
 </body>
 </html>
