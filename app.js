@@ -1926,6 +1926,44 @@
         btn.textContent = 'Searching...';
 
         try {
+          // 1. Check NutriLens Custom Barcode Database first (instant, Admin-curated)
+          let customHit = null;
+          if (CLOUD_ENABLED) {
+            try {
+              customHit = await sbRpc('nl_barcode_lookup', { p_barcode: code });
+            } catch (e) {}
+          } else {
+            customHit = (db.customBarcodes || []).find(b => b.barcode === code) || null;
+          }
+          if (customHit && customHit.name) {
+            const servG = Math.max(1, Number(customHit.serving_g) || 100);
+            const scale = servG / 100;
+            const bName = (customHit.brand || '').trim();
+            const pName = (customHit.name || '').trim();
+            const fullName = bName && !pName.toLowerCase().includes(bName.toLowerCase()) ? `${bName} ${pName}` : pName;
+            const sLabel = (customHit.serving_label || '').trim() || (servG === 100 ? 'Per 100g' : `1 serving (${servG}g)`);
+            displayScanResult({
+              name: fullName,
+              serving: `${sLabel} • Custom DB`,
+              confidence: 'NutriLens Verified',
+              calories: Math.round((Number(customHit.kcal_100g) || 0) * scale),
+              protein: Math.round((Number(customHit.protein_100g) || 0) * scale * 10) / 10,
+              carbs: Math.round((Number(customHit.carbs_100g) || 0) * scale * 10) / 10,
+              fat: Math.round((Number(customHit.fat_100g) || 0) * scale * 10) / 10,
+              fiber: Math.round((Number(customHit.fiber_100g) || 0) * scale * 10) / 10,
+              items: [{
+                name: fullName,
+                portion: `${servG}g (base: ${Math.round(Number(customHit.kcal_100g) || 0)} kcal / 100g)`,
+                calories: Math.round((Number(customHit.kcal_100g) || 0) * scale),
+                protein: Math.round((Number(customHit.protein_100g) || 0) * scale * 10) / 10
+              }],
+              notes: `Barcode ${code} matched from NutriLens Custom Database. Use multiplier to adjust portion.`
+            }, 'NutriLens Barcode DB');
+            showToast(`Found "${fullName}" in Custom DB!`);
+            return;
+          }
+
+          // 2. Fallback to Open Food Facts
           const resp = await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json`);
           if (!resp.ok) throw new Error('Product not found in Open Food Facts database.');
           const json = await resp.json();
@@ -2858,6 +2896,8 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
 
         document.getElementById('adminApiBox')?.classList.toggle('hidden', !canApi);
         document.getElementById('adminControlsCard')?.classList.toggle('hidden', !canControls);
+        document.getElementById('adminBarcodeCard')?.classList.toggle('hidden', !canControls);
+        if (canControls) renderAdminBarcodes();
         document.getElementById('adminCreateUserCard')?.classList.toggle('hidden', !canCreate);
         document.getElementById('adminExportAllBtn')?.classList.toggle('hidden', !canExport);
         document.getElementById('newUserRoleWrap')?.classList.toggle('hidden', !superAdmin);
@@ -4451,6 +4491,173 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
         updateNewUserPreview(true);
         renderAdminPanel();
         showToast(`Created ${chosenRole === 'subadmin' ? 'Sub-Admin ' : ''}"${name}" (${plan.calorieTarget} kcal · ${plan.proteinTarget}g P)`);
+      });
+
+      // Admin Custom Barcode Database CRUD
+      let cloudBarcodes = [];
+      function updateBarcodeServingPreview() {
+        const el = document.getElementById('bcServingPreview');
+        if (!el) return;
+        const g = Math.max(1, Number(document.getElementById('bcServingGInput')?.value) || 100);
+        const kcal = Number(document.getElementById('bcKcalInput')?.value) || 0;
+        const pro = Number(document.getElementById('bcProInput')?.value) || 0;
+        const carb = Number(document.getElementById('bcCarbInput')?.value) || 0;
+        const fat = Number(document.getElementById('bcFatInput')?.value) || 0;
+        const fib = Number(document.getElementById('bcFibInput')?.value) || 0;
+        if (kcal <= 0 && pro <= 0 && carb <= 0 && fat <= 0) {
+          el.textContent = 'Enter per-100g label values to preview 1 serving.';
+          return;
+        }
+        const s = g / 100;
+        el.textContent = `Per ${g}g serving: ${Math.round(kcal * s)} kcal · ${(pro * s).toFixed(1)}g P · ${(carb * s).toFixed(1)}g C · ${(fat * s).toFixed(1)}g F · ${(fib * s).toFixed(1)}g Fib`;
+      }
+      ['bcServingGInput', 'bcKcalInput', 'bcProInput', 'bcCarbInput', 'bcFatInput', 'bcFibInput'].forEach(id => {
+        document.getElementById(id)?.addEventListener('input', updateBarcodeServingPreview);
+      });
+
+      function renderAdminBarcodeList() {
+        const listEl = document.getElementById('adminBarcodeList');
+        const countEl = document.getElementById('adminBarcodeCount');
+        if (!listEl) return;
+        const all = CLOUD_ENABLED ? cloudBarcodes : (db.customBarcodes || []);
+        if (countEl) countEl.textContent = `${all.length} product${all.length === 1 ? '' : 's'}`;
+        const q = (document.getElementById('adminBarcodeSearch')?.value || '').trim().toLowerCase();
+        const filtered = q
+          ? all.filter(b => `${b.barcode} ${b.name} ${b.brand || ''}`.toLowerCase().includes(q))
+          : all;
+        if (!filtered.length) {
+          listEl.innerHTML = `<p class="text-xs text-slate-400 text-center py-4">${all.length ? 'No matching products.' : 'No custom barcodes added yet. Add your first Indian product above!'}</p>`;
+          return;
+        }
+        listEl.innerHTML = filtered.map(b => `
+          <div class="rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="text-xs font-bold text-slate-900 truncate">${escapeHtml(b.brand ? `${b.brand} ${b.name}` : b.name)}</span>
+                <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">${escapeHtml(b.barcode)}</span>
+              </div>
+              <div class="text-[11px] text-slate-500 mt-0.5">
+                Per 100g: <strong>${Math.round(Number(b.kcal_100g) || 0)} kcal</strong> · ${b.protein_100g}g P · ${b.carbs_100g}g C · ${b.fat_100g}g F · ${b.fiber_100g || 0}g Fib • Serving: ${escapeHtml(b.serving_label || `${b.serving_g}g`)}
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" data-bc-edit="${escapeHtml(b.barcode)}" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold">Edit</button>
+              <button type="button" data-bc-del="${escapeHtml(b.barcode)}" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-semibold">Delete</button>
+            </div>
+          </div>
+        `).join('');
+
+        listEl.querySelectorAll('[data-bc-edit]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const b = (CLOUD_ENABLED ? cloudBarcodes : (db.customBarcodes || [])).find(x => x.barcode === btn.dataset.bcEdit);
+            if (!b) return;
+            document.getElementById('bcCodeInput').value = b.barcode;
+            document.getElementById('bcNameInput').value = b.name;
+            document.getElementById('bcBrandInput').value = b.brand || '';
+            document.getElementById('bcServingGInput').value = b.serving_g || 100;
+            document.getElementById('bcServingLabelInput').value = b.serving_label || '';
+            document.getElementById('bcKcalInput').value = b.kcal_100g;
+            document.getElementById('bcProInput').value = b.protein_100g;
+            document.getElementById('bcCarbInput').value = b.carbs_100g;
+            document.getElementById('bcFatInput').value = b.fat_100g;
+            document.getElementById('bcFibInput').value = b.fiber_100g || 0;
+            updateBarcodeServingPreview();
+            document.getElementById('adminBarcodeForm')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          });
+        });
+
+        listEl.querySelectorAll('[data-bc-del]').forEach(btn => {
+          btn.addEventListener('click', async () => {
+            const code = btn.dataset.bcDel;
+            if (CLOUD_ENABLED && cloudToken) {
+              try {
+                await sbRpc('nl_admin_delete_barcode', { p_token: cloudToken, p_barcode: code });
+                showToast(`Deleted barcode ${code}`);
+                renderAdminBarcodes();
+              } catch (err) {
+                showToast(err.message, 'error');
+              }
+              return;
+            }
+            db.customBarcodes = (db.customBarcodes || []).filter(x => x.barcode !== code);
+            saveDB();
+            renderAdminBarcodeList();
+            showToast(`Deleted barcode ${code}`);
+          });
+        });
+      }
+
+      async function renderAdminBarcodes() {
+        if (!hasAdminPerm('manage_controls')) return;
+        if (CLOUD_ENABLED && cloudToken) {
+          try {
+            cloudBarcodes = await sbRpc('nl_admin_list_barcodes', { p_token: cloudToken }) || [];
+          } catch (err) {
+            cloudBarcodes = [];
+          }
+        }
+        renderAdminBarcodeList();
+      }
+
+      document.getElementById('adminBarcodeSearch')?.addEventListener('input', renderAdminBarcodeList);
+      document.getElementById('bcClearBtn')?.addEventListener('click', () => {
+        document.getElementById('adminBarcodeForm')?.reset();
+        updateBarcodeServingPreview();
+      });
+      document.getElementById('adminBarcodeForm')?.addEventListener('submit', async e => {
+        e.preventDefault();
+        if (!hasAdminPerm('manage_controls')) {
+          showToast('Permission required to manage barcodes', 'error');
+          return;
+        }
+        const barcode = document.getElementById('bcCodeInput').value.replace(/[^0-9]/g, '').trim();
+        const name = document.getElementById('bcNameInput').value.trim();
+        const brand = document.getElementById('bcBrandInput').value.trim();
+        const serving_g = Math.max(1, Number(document.getElementById('bcServingGInput').value) || 100);
+        const serving_label = document.getElementById('bcServingLabelInput').value.trim() || `${serving_g}g`;
+        const kcal_100g = Math.max(0, Number(document.getElementById('bcKcalInput').value) || 0);
+        const protein_100g = Math.max(0, Number(document.getElementById('bcProInput').value) || 0);
+        const carbs_100g = Math.max(0, Number(document.getElementById('bcCarbInput').value) || 0);
+        const fat_100g = Math.max(0, Number(document.getElementById('bcFatInput').value) || 0);
+        const fiber_100g = Math.max(0, Number(document.getElementById('bcFibInput').value) || 0);
+        if (barcode.length < 6 || !name) {
+          showToast('Enter a valid barcode (6+ digits) and product name', 'error');
+          return;
+        }
+        if (CLOUD_ENABLED && cloudToken) {
+          try {
+            await sbRpc('nl_admin_upsert_barcode', {
+              p_token: cloudToken,
+              p_barcode: barcode,
+              p_name: name,
+              p_brand: brand,
+              p_serving_g: serving_g,
+              p_serving_label: serving_label,
+              p_kcal_100g: kcal_100g,
+              p_protein_100g: protein_100g,
+              p_carbs_100g: carbs_100g,
+              p_fat_100g: fat_100g,
+              p_fiber_100g: fiber_100g
+            });
+            document.getElementById('adminBarcodeForm').reset();
+            updateBarcodeServingPreview();
+            renderAdminBarcodes();
+            showToast(`Saved "${name}" (${barcode})`);
+          } catch (err) {
+            showToast(err.message, 'error');
+          }
+          return;
+        }
+        if (!Array.isArray(db.customBarcodes)) db.customBarcodes = [];
+        const entry = { barcode, name, brand, serving_g, serving_label, kcal_100g, protein_100g, carbs_100g, fat_100g, fiber_100g, updated_at: new Date().toISOString() };
+        const idx = db.customBarcodes.findIndex(x => x.barcode === barcode);
+        if (idx >= 0) db.customBarcodes[idx] = entry;
+        else db.customBarcodes.unshift(entry);
+        saveDB();
+        document.getElementById('adminBarcodeForm').reset();
+        updateBarcodeServingPreview();
+        renderAdminBarcodeList();
+        showToast(`Saved "${name}" (${barcode})`);
       });
 
       document.getElementById('closeAdminEditBtn').addEventListener('click', () => document.getElementById('adminEditModal').classList.add('hidden'));

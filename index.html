@@ -39,7 +39,7 @@
       }
     };
   </script>
-    <link rel="stylesheet" href="styles.css?v=26" />
+    <link rel="stylesheet" href="styles.css?v=27" />
 </head>
 <body class="min-h-screen flex flex-col">
 
@@ -1525,6 +1525,85 @@
             <div id="adminUsersList" class="space-y-2.5"></div>
           </div>
         </div>
+
+        <!-- Custom Barcode Database (Checked before Open Food Facts) -->
+        <div id="adminBarcodeCard" class="card p-6 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+              <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center">
+                <i data-lucide="barcode" class="w-5 h-5"></i>
+              </div>
+              <div>
+                <h2 class="text-base font-bold text-slate-900">Custom Barcode Database</h2>
+                <p class="text-xs text-slate-500">Add Indian &amp; local packaged foods (per 100g). Checked first before Open Food Facts for all users.</p>
+              </div>
+            </div>
+            <span id="adminBarcodeCount" class="self-start sm:self-auto px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold">0 products</span>
+          </div>
+
+          <form id="adminBarcodeForm" class="space-y-3 bg-slate-50/80 border border-slate-200/80 rounded-2xl p-4">
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+              <div class="sm:col-span-4">
+                <label for="bcCodeInput" class="block text-[11px] font-semibold text-slate-600 mb-1">Barcode Number</label>
+                <input id="bcCodeInput" type="text" inputmode="numeric" required placeholder="e.g. 8908005471234" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm font-mono font-semibold" />
+              </div>
+              <div class="sm:col-span-5">
+                <label for="bcNameInput" class="block text-[11px] font-semibold text-slate-600 mb-1">Product Name</label>
+                <input id="bcNameInput" type="text" required maxlength="80" placeholder="e.g. High Protein Oats" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm font-semibold" />
+              </div>
+              <div class="sm:col-span-3">
+                <label for="bcBrandInput" class="block text-[11px] font-semibold text-slate-600 mb-1">Brand (optional)</label>
+                <input id="bcBrandInput" type="text" maxlength="40" placeholder="e.g. Pintola" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-7 gap-2.5">
+              <div>
+                <label for="bcServingGInput" class="block text-[11px] font-semibold text-slate-600 mb-1">Serving (g)</label>
+                <input id="bcServingGInput" type="number" min="1" max="2000" step="1" value="50" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white text-sm font-semibold" />
+              </div>
+              <div class="sm:col-span-1">
+                <label for="bcServingLabelInput" class="block text-[11px] font-semibold text-slate-600 mb-1">Label</label>
+                <input id="bcServingLabelInput" type="text" maxlength="32" placeholder="1 bowl (50g)" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white text-xs" />
+              </div>
+              <div>
+                <label for="bcKcalInput" class="block text-[11px] font-semibold text-slate-600 mb-1">Kcal /100g</label>
+                <input id="bcKcalInput" type="number" min="0" max="1000" step="0.1" required placeholder="400" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white text-sm font-semibold" />
+              </div>
+              <div>
+                <label for="bcProInput" class="block text-[11px] font-semibold text-slate-600 mb-1">Pro /100g</label>
+                <input id="bcProInput" type="number" min="0" max="100" step="0.1" required placeholder="22" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white text-sm font-semibold" />
+              </div>
+              <div>
+                <label for="bcCarbInput" class="block text-[11px] font-semibold text-slate-600 mb-1">Carb /100g</label>
+                <input id="bcCarbInput" type="number" min="0" max="100" step="0.1" required placeholder="55" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white text-sm font-semibold" />
+              </div>
+              <div>
+                <label for="bcFatInput" class="block text-[11px] font-semibold text-slate-600 mb-1">Fat /100g</label>
+                <input id="bcFatInput" type="number" min="0" max="100" step="0.1" required placeholder="8" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white text-sm font-semibold" />
+              </div>
+              <div>
+                <label for="bcFibInput" class="block text-[11px] font-semibold text-slate-600 mb-1">Fib /100g</label>
+                <input id="bcFibInput" type="number" min="0" max="100" step="0.1" value="0" placeholder="7" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white text-sm font-semibold" />
+              </div>
+            </div>
+
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
+              <p id="bcServingPreview" class="text-[11px] font-semibold text-emerald-800">Enter per-100g label values to preview 1 serving.</p>
+              <div class="flex items-center gap-2 shrink-0">
+                <button id="bcClearBtn" type="button" class="px-3 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-semibold">Clear</button>
+                <button id="bcSaveBtn" type="submit" class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold flex items-center gap-1.5">
+                  <i data-lucide="save" class="w-3.5 h-3.5"></i> Save Product
+                </button>
+              </div>
+            </div>
+          </form>
+
+          <div class="space-y-2.5">
+            <input id="adminBarcodeSearch" type="text" placeholder="Search saved barcodes by name, brand, or digits..." class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            <div id="adminBarcodeList" class="space-y-2 max-h-72 overflow-y-auto pr-1"></div>
+          </div>
+        </div>
       </section>
 
     </main>
@@ -1805,6 +1884,6 @@
   <div id="toastWrap" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
     <script src="config.js"></script>
-  <script src="app.js?v=26"></script>
+  <script src="app.js?v=27"></script>
 </body>
 </html>
