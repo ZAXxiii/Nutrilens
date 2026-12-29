@@ -1,0 +1,15 @@
+name: NutriLens Scheduled Push Reminders
+
+on:
+  schedule:
+    # Runs every 30 minutes (UTC) to match IST reminder times
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+jobs:
+  send-reminders:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Supabase send-push Edge Function
+        run: |
+          curl -sS -X POST "${{ secrets.SUPABASE_PUSH_URL }}"             -H "Content-Type: application/json"             -H "x-cron-secret: ${{ secrets.CRON_SECRET }}"             -d '{"mode":"cron"}'
