@@ -40,7 +40,7 @@
       }
     };
   </script>
-    <link rel="stylesheet" href="styles.css?v=31" />
+    <link rel="stylesheet" href="styles.css?v=32" />
 </head>
 <body class="min-h-screen flex flex-col">
 
@@ -722,6 +722,19 @@
               <div>
                 <h4 class="text-xs font-bold text-slate-700 uppercase tracking-wide mb-2">Detected Components</h4>
                 <div id="resItemsList" class="space-y-1.5 max-h-48 overflow-y-auto pr-1"></div>
+              </div>
+
+              <!-- Vegetarian Protein Boost Suggestions -->
+              <div id="resBoostsWrap" class="hidden rounded-2xl border border-emerald-100 bg-emerald-50 p-3.5 space-y-2.5">
+                <div class="flex items-center justify-between gap-2 flex-wrap">
+                  <div class="flex items-center gap-1.5">
+                    <i data-lucide="sparkles" class="w-3.5 h-3.5 text-emerald-700 shrink-0"></i>
+                    <h4 class="text-xs font-bold text-emerald-900 uppercase tracking-wide">Boost Protein (Veg Add-Ons)</h4>
+                  </div>
+                  <span id="resProteinGapBadge" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-white text-emerald-800 border border-emerald-200 tabular-nums"></span>
+                </div>
+                <p class="text-[11px] text-slate-600 leading-snug">Tap <strong class="text-slate-800">+ Add</strong> to include a realistic veg add-on in this meal before logging.</p>
+                <div id="resBoostsList" class="space-y-2"></div>
               </div>
 
               <!-- Save Controls -->
@@ -2030,6 +2043,6 @@
   <div id="toastWrap" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
     <script src="config.js"></script>
-  <script src="app.js?v=31"></script>
+  <script src="app.js?v=32"></script>
 </body>
 </html>

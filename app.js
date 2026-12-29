@@ -1827,9 +1827,114 @@
         reader.readAsDataURL(file);
       }
 
+      let addedScanBoostIndices = new Set();
+      const NON_VEG_BLOCK_RE = /\b(chicken|egg|eggs|omelette|omelet|fish|salmon|tuna|tilapia|cod|mutton|beef|pork|shrimp|prawn|prawns|meat|bacon|ham|turkey|lamb|crab|lobster|sausage|salami|anchovy|sardine|keema|biryani\s+chicken)\b/i;
+
+      function getFilteredScanBoosts() {
+        if (!baseScanResult || !Array.isArray(baseScanResult.boosts)) return [];
+        return baseScanResult.boosts
+          .filter(b => b && typeof b.name === 'string' && b.name.trim() && Number(b.protein) > 0)
+          .filter(b => !NON_VEG_BLOCK_RE.test(b.name) && !NON_VEG_BLOCK_RE.test(b.why || ''))
+          .slice(0, 3);
+      }
+
+      function renderScanBoosts() {
+        const wrap = document.getElementById('resBoostsWrap');
+        const list = document.getElementById('resBoostsList');
+        const gapBadge = document.getElementById('resProteinGapBadge');
+        if (!wrap || !list) return;
+
+        const boosts = getFilteredScanBoosts();
+        if (!boosts.length) {
+          wrap.classList.add('hidden');
+          list.innerHTML = '';
+          return;
+        }
+        wrap.classList.remove('hidden');
+
+        if (gapBadge) {
+          const uData = getActiveData();
+          const dayKey = selectedDate || getTodayKey();
+          const eatenPro = (uData.logs || [])
+            .filter(l => l.date === dayKey)
+            .reduce((sum, m) => sum + (Number(m.protein) || 0), 0);
+          const pTarget = Math.max(1, Number(uData.settings?.proteinTarget) || 130);
+          const mealPro = Number(document.getElementById('resProtein')?.value) || Math.round((baseScanResult.protein || 0) * (currentMultiplier || 1));
+          const leftAfter = Math.max(0, Math.round(pTarget - (eatenPro + mealPro)));
+          gapBadge.textContent = leftAfter > 0 ? `${leftAfter}g P left after meal` : 'Hits daily protein goal!';
+        }
+
+        list.innerHTML = boosts.map((b, idx) => {
+          const isAdded = addedScanBoostIndices.has(idx);
+          const pro = Math.round(Number(b.protein) || 0);
+          const cal = Math.round(Number(b.calories) || 0);
+          const why = b.why ? `<div class="text-[11px] text-slate-500 leading-snug mt-0.5">${escapeHtml(b.why)}</div>` : '';
+          return `
+            <div class="flex items-center justify-between gap-2.5 bg-white rounded-xl px-3 py-2.5 border border-emerald-100">
+              <div class="min-w-0">
+                <div class="text-xs font-bold text-slate-900 leading-snug">${escapeHtml(b.name)}</div>
+                ${why}
+                <div class="text-[11px] font-bold text-emerald-700 mt-1 tabular-nums">+${pro}g P · +${cal} kcal</div>
+              </div>
+              <button type="button" data-boost-idx="${idx}" ${isAdded ? 'disabled' : ''} class="shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                isAdded
+                  ? 'bg-emerald-100 text-emerald-800 cursor-default'
+                  : 'bg-emerald-700 hover:bg-emerald-800 text-white active:scale-95'
+              }">
+                ${isAdded ? 'Added ✓' : '+ Add'}
+              </button>
+            </div>
+          `;
+        }).join('');
+
+        if (!list.dataset.boostBound) {
+          list.dataset.boostBound = '1';
+          list.addEventListener('click', (e) => {
+            const btn = e.target.closest('button[data-boost-idx]');
+            if (!btn || btn.disabled || !baseScanResult) return;
+            const idx = Number(btn.dataset.boostIdx);
+            const currentBoosts = getFilteredScanBoosts();
+            const boost = currentBoosts[idx];
+            if (!boost || addedScanBoostIndices.has(idx)) return;
+
+            addedScanBoostIndices.add(idx);
+            const mult = currentMultiplier || 1;
+            const addCal = Number(boost.calories) || 0;
+            const addPro = Number(boost.protein) || 0;
+            const addCarb = Number(boost.carbs) || 0;
+            const addFat = Number(boost.fat) || 0;
+            const addFib = Number(boost.fiber) || 0;
+
+            baseScanResult.calories = (Number(baseScanResult.calories) || 0) + (addCal / mult);
+            baseScanResult.protein = (Number(baseScanResult.protein) || 0) + (addPro / mult);
+            baseScanResult.carbs = (Number(baseScanResult.carbs) || 0) + (addCarb / mult);
+            baseScanResult.fat = (Number(baseScanResult.fat) || 0) + (addFat / mult);
+            baseScanResult.fiber = (Number(baseScanResult.fiber) || 0) + (addFib / mult);
+            if (!Array.isArray(baseScanResult.items)) baseScanResult.items = [];
+            baseScanResult.items.push({
+              name: `+ ${boost.name}`,
+              calories: addCal / mult,
+              protein: addPro / mult,
+              carbs: addCarb / mult,
+              fat: addFat / mult
+            });
+
+            const nameInput = document.getElementById('resMealName');
+            if (nameInput && nameInput.value && !nameInput.value.toLowerCase().includes(boost.name.toLowerCase())) {
+              nameInput.value = `${nameInput.value} + ${boost.name}`;
+            }
+
+            updatePortionMultiplier(mult);
+            showToast(`Added ${boost.name} (+${Math.round(addPro)}g protein)`);
+          });
+        }
+        if (window.lucide) lucide.createIcons();
+      }
+
       function displayScanResult(data, sourceLabel = 'NutriLens') {
         baseScanResult = JSON.parse(JSON.stringify(data));
         currentMultiplier = 1;
+        addedScanBoostIndices = new Set();
         document.getElementById('scanEmptyResult').classList.add('hidden');
         document.getElementById('scanResultCard').classList.remove('hidden');
         document.getElementById('scanSourceBadge').textContent = sourceLabel;
@@ -1862,6 +1967,7 @@
             <span class="font-bold text-slate-900 tabular-nums shrink-0">${Math.round((it.calories || 0) * mult)} kcal</span>
           </div>
         `).join('') : '<div class="text-xs text-slate-400">No component breakdown provided.</div>';
+        renderScanBoosts();
       }
 
       async function stopBarcodeScanner() {
@@ -2191,8 +2297,18 @@
           return;
         }
 
+        const boostRules = `Also include "boosts": an array of 2 to 3 realistic protein-boosting add-ons that can be added to or paired with THIS exact meal.
+STRICT RULES for "boosts":
+1. 100% VEGETARIAN ONLY — NEVER suggest eggs, chicken, fish, seafood, meat, or any non-vegetarian food.
+2. MUST match the exact dish type, cuisine, and flavor profile so it is realistic to actually eat together:
+   - Sweet meals (oats, smoothies, shakes, pancakes, fruit bowls, cereal, sweet toast): suggest options like whey protein scoop, Greek yogurt, peanut butter, chia/pumpkin seeds, toned milk, or roasted almonds/peanuts. NEVER suggest savory items like paneer, dal, soya chunks, or chana.
+   - Savory Indian meals (dal, roti, rice, sabzi, khichdi, poha, upma, dosa, idli, paratha, pulao): suggest options like grilled/raw paneer, tofu, soya chunks, curd/dahi/raita, roasted chana, sprouted moong salad, buttermilk/chaas, extra thick dal, or roasted peanuts (for poha/upma). NEVER suggest sweet items like whey protein or peanut butter.
+   - Sandwiches, wraps, salads, pasta, noodles, bowls: suggest options like paneer/tofu slices, cheese, hummus, chickpeas/edamame/beans, hung curd dip, or roasted seeds.
+   - If no realistic vegetarian add-on fits, return an empty array [].`;
+
         const prompt = isTextOnly
           ? `Estimate realistic nutrition values (calories, protein, carbs, fat, fiber) for this meal description: "${mealDescription}".
+${boostRules}
 Return ONLY a valid JSON object matching this exact structure (numbers only, no units in numeric fields):
 {
   "name": "Short dish name",
@@ -2205,9 +2321,13 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
   "fiber": 8,
   "items": [
     { "name": "Component name and qty", "calories": 200, "protein": 10, "carbs": 20, "fat": 6 }
+  ],
+  "boosts": [
+    { "name": "100g grilled paneer", "why": "Pairs naturally with savory roti and dal", "calories": 265, "protein": 18, "carbs": 3, "fat": 20, "fiber": 0 }
   ]
 }`
           : `Analyze this meal photo and estimate realistic nutrition values (calories, protein, carbs, fat, fiber). ${photoNote ? `Additional user note: "${photoNote}".` : ''}
+${boostRules}
 Return ONLY a valid JSON object matching this exact structure (numbers only, no units in numeric fields):
 {
   "name": "Short dish name",
@@ -2220,6 +2340,9 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
   "fiber": 8,
   "items": [
     { "name": "Component name and qty", "calories": 200, "protein": 10, "carbs": 20, "fat": 6 }
+  ],
+  "boosts": [
+    { "name": "100g grilled paneer", "why": "Pairs naturally with savory roti and dal", "calories": 265, "protein": 18, "carbs": 3, "fat": 20, "fiber": 0 }
   ]
 }`;
 
