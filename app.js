@@ -1825,7 +1825,7 @@
         reader.readAsDataURL(file);
       }
 
-      let addedScanBoostIndices = new Set();
+      let addedScanBoosts = new Map();
       const NON_VEG_BLOCK_RE = /\b(chicken|egg|eggs|omelette|omelet|fish|salmon|tuna|tilapia|cod|mutton|beef|pork|shrimp|prawn|prawns|meat|bacon|ham|turkey|lamb|crab|lobster|sausage|salami|anchovy|sardine|keema|biryani\s+chicken)\b/i;
 
       function getFilteredScanBoosts() {
@@ -1863,23 +1863,26 @@
         }
 
         list.innerHTML = boosts.map((b, idx) => {
-          const isAdded = addedScanBoostIndices.has(idx);
+          const isAdded = addedScanBoosts.has(idx);
           const pro = Math.round(Number(b.protein) || 0);
           const cal = Math.round(Number(b.calories) || 0);
           const why = b.why ? `<div class="text-[11px] text-slate-500 leading-snug mt-0.5">${escapeHtml(b.why)}</div>` : '';
           return `
-            <div class="flex items-center justify-between gap-2.5 bg-white rounded-xl px-3 py-2.5 border border-emerald-100">
+            <div class="flex items-center justify-between gap-2.5 bg-white rounded-xl px-3 py-2.5 border ${isAdded ? 'border-emerald-300' : 'border-emerald-100'}">
               <div class="min-w-0">
-                <div class="text-xs font-bold text-slate-900 leading-snug">${escapeHtml(b.name)}</div>
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="text-xs font-bold text-slate-900 leading-snug">${escapeHtml(b.name)}</span>
+                  ${isAdded ? '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">Added</span>' : ''}
+                </div>
                 ${why}
                 <div class="text-[11px] font-bold text-emerald-700 mt-1 tabular-nums">+${pro}g P · +${cal} kcal</div>
               </div>
-              <button type="button" data-boost-idx="${idx}" ${isAdded ? 'disabled' : ''} class="shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+              <button type="button" data-boost-idx="${idx}" class="shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold transition-all active:scale-95 ${
                 isAdded
-                  ? 'bg-emerald-100 text-emerald-800 cursor-default'
-                  : 'bg-emerald-700 hover:bg-emerald-800 text-white active:scale-95'
+                  ? 'bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200'
+                  : 'bg-emerald-700 hover:bg-emerald-800 text-white'
               }">
-                ${isAdded ? 'Added ✓' : '+ Add'}
+                ${isAdded ? 'Remove' : '+ Add'}
               </button>
             </div>
           `;
@@ -1889,35 +1892,67 @@
           list.dataset.boostBound = '1';
           list.addEventListener('click', (e) => {
             const btn = e.target.closest('button[data-boost-idx]');
-            if (!btn || btn.disabled || !baseScanResult) return;
+            if (!btn || !baseScanResult) return;
             const idx = Number(btn.dataset.boostIdx);
             const currentBoosts = getFilteredScanBoosts();
             const boost = currentBoosts[idx];
-            if (!boost || addedScanBoostIndices.has(idx)) return;
+            if (!boost) return;
 
-            addedScanBoostIndices.add(idx);
             const mult = currentMultiplier || 1;
+            const nameInput = document.getElementById('resMealName');
+
+            if (addedScanBoosts.has(idx)) {
+              const entry = addedScanBoosts.get(idx);
+              addedScanBoosts.delete(idx);
+              baseScanResult.calories = Math.max(0, (Number(baseScanResult.calories) || 0) - entry.baseCal);
+              baseScanResult.protein = Math.max(0, (Number(baseScanResult.protein) || 0) - entry.basePro);
+              baseScanResult.carbs = Math.max(0, (Number(baseScanResult.carbs) || 0) - entry.baseCarb);
+              baseScanResult.fat = Math.max(0, (Number(baseScanResult.fat) || 0) - entry.baseFat);
+              baseScanResult.fiber = Math.max(0, (Number(baseScanResult.fiber) || 0) - entry.baseFib);
+              if (Array.isArray(baseScanResult.items)) {
+                baseScanResult.items = baseScanResult.items.filter(it => it._boostIdx !== idx);
+              }
+              if (nameInput && nameInput.value) {
+                const suffix = ` + ${entry.name}`;
+                if (nameInput.value.includes(suffix)) {
+                  nameInput.value = nameInput.value.replace(suffix, '').trim();
+                }
+              }
+              updatePortionMultiplier(mult);
+              showToast(`Removed ${entry.name}`);
+              return;
+            }
+
             const addCal = Number(boost.calories) || 0;
             const addPro = Number(boost.protein) || 0;
             const addCarb = Number(boost.carbs) || 0;
             const addFat = Number(boost.fat) || 0;
             const addFib = Number(boost.fiber) || 0;
+            const entry = {
+              name: boost.name,
+              baseCal: addCal / mult,
+              basePro: addPro / mult,
+              baseCarb: addCarb / mult,
+              baseFat: addFat / mult,
+              baseFib: addFib / mult
+            };
+            addedScanBoosts.set(idx, entry);
 
-            baseScanResult.calories = (Number(baseScanResult.calories) || 0) + (addCal / mult);
-            baseScanResult.protein = (Number(baseScanResult.protein) || 0) + (addPro / mult);
-            baseScanResult.carbs = (Number(baseScanResult.carbs) || 0) + (addCarb / mult);
-            baseScanResult.fat = (Number(baseScanResult.fat) || 0) + (addFat / mult);
-            baseScanResult.fiber = (Number(baseScanResult.fiber) || 0) + (addFib / mult);
+            baseScanResult.calories = (Number(baseScanResult.calories) || 0) + entry.baseCal;
+            baseScanResult.protein = (Number(baseScanResult.protein) || 0) + entry.basePro;
+            baseScanResult.carbs = (Number(baseScanResult.carbs) || 0) + entry.baseCarb;
+            baseScanResult.fat = (Number(baseScanResult.fat) || 0) + entry.baseFat;
+            baseScanResult.fiber = (Number(baseScanResult.fiber) || 0) + entry.baseFib;
             if (!Array.isArray(baseScanResult.items)) baseScanResult.items = [];
             baseScanResult.items.push({
               name: `+ ${boost.name}`,
-              calories: addCal / mult,
-              protein: addPro / mult,
-              carbs: addCarb / mult,
-              fat: addFat / mult
+              calories: entry.baseCal,
+              protein: entry.basePro,
+              carbs: entry.baseCarb,
+              fat: entry.baseFat,
+              _boostIdx: idx
             });
 
-            const nameInput = document.getElementById('resMealName');
             if (nameInput && nameInput.value && !nameInput.value.toLowerCase().includes(boost.name.toLowerCase())) {
               nameInput.value = `${nameInput.value} + ${boost.name}`;
             }
@@ -1932,7 +1967,7 @@
       function displayScanResult(data, sourceLabel = 'NutriLens') {
         baseScanResult = JSON.parse(JSON.stringify(data));
         currentMultiplier = 1;
-        addedScanBoostIndices = new Set();
+        addedScanBoosts = new Map();
         document.getElementById('scanEmptyResult').classList.add('hidden');
         document.getElementById('scanResultCard').classList.remove('hidden');
         document.getElementById('scanSourceBadge').textContent = sourceLabel;
@@ -2302,7 +2337,21 @@ STRICT RULES for "boosts":
    - Sweet meals (oats, smoothies, shakes, pancakes, fruit bowls, cereal, sweet toast): suggest options like whey protein scoop, Greek yogurt, peanut butter, chia/pumpkin seeds, toned milk, or roasted almonds/peanuts. NEVER suggest savory items like paneer, dal, soya chunks, or chana.
    - Savory Indian meals (dal, roti, rice, sabzi, khichdi, poha, upma, dosa, idli, paratha, pulao): suggest options like grilled/raw paneer, tofu, soya chunks, curd/dahi/raita, roasted chana, sprouted moong salad, buttermilk/chaas, extra thick dal, or roasted peanuts (for poha/upma). NEVER suggest sweet items like whey protein or peanut butter.
    - Sandwiches, wraps, salads, pasta, noodles, bowls: suggest options like paneer/tofu slices, cheese, hummus, chickpeas/edamame/beans, hung curd dip, or roasted seeds.
-   - If no realistic vegetarian add-on fits, return an empty array [].`;
+   - If no realistic vegetarian add-on fits, return an empty array [].
+3. ACCURATE NUTRITION & PORTION CLARITY (CRITICAL):
+   - Always specify "(dry)" vs "(cooked/boiled)" for soya chunks, lentils, oats, etc., so portions are unambiguous.
+   - Use accurate standard nutrition values (and ensure calories closely match protein*4 + carbs*4 + fat*9):
+     * Soya chunks (dry): 50g = 172 kcal, 26g P, 16g C, 0.3g F | Soya chunks (boiled/cooked): 100g = 115 kcal, 17g P, 11g C, 0.2g F
+     * Paneer (regular): 100g = 265 kcal, 18g P, 3g C, 20g F (50g = 133 kcal, 9g P) | Low-fat paneer: 100g = 180 kcal, 20g P, 4g C, 9g F
+     * Tofu (firm): 100g = 145 kcal, 15g P, 3g C, 8g F
+     * Whey protein: 1 scoop (30g) = 120 kcal, 24g P, 3g C, 1.5g F
+     * Curd / Dahi (toned): 200g (1 bowl) = 120 kcal, 7g P, 10g C, 6g F
+     * Greek yogurt (plain): 100g = 90 kcal, 10g P, 4g C, 3g F
+     * Roasted chana: 50g = 180 kcal, 10g P, 29g C, 2.5g F
+     * Sprouted moong: 100g = 105 kcal, 8g P, 19g C, 0.5g F
+     * Peanut butter: 2 tbsp (32g) = 190 kcal, 8g P, 6g C, 16g F
+     * Toned milk: 250ml = 150 kcal, 8g P, 12g C, 7.5g F
+     * Roasted peanuts: 30g = 175 kcal, 7.5g P, 5g C, 15g F`;
 
         const prompt = isTextOnly
           ? `Estimate realistic nutrition values (calories, protein, carbs, fat, fiber) for this meal description: "${mealDescription}".
