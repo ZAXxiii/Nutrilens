@@ -2902,6 +2902,7 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
         document.getElementById('adminControlsCard')?.classList.toggle('hidden', !canControls);
         document.getElementById('adminBarcodeCard')?.classList.toggle('hidden', !canControls);
         document.getElementById('adminPushBlastCard')?.classList.toggle('hidden', !canControls);
+        if (canControls && typeof renderAdminReminderConfig === 'function') renderAdminReminderConfig();
         if (canControls) renderAdminBarcodes();
         document.getElementById('adminCreateUserCard')?.classList.toggle('hidden', !canCreate);
         document.getElementById('adminExportAllBtn')?.classList.toggle('hidden', !canExport);
@@ -5032,21 +5033,10 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
         }
       }
 
-      function readPushPrefsFromInputs() {
-        return {
-          enabled: true,
-          breakfast: document.getElementById('pushTimeBreakfast')?.value || '09:00',
-          lunch: document.getElementById('pushTimeLunch')?.value || '13:30',
-          water: document.getElementById('pushTimeWater')?.value || '16:00',
-          dinner: document.getElementById('pushTimeDinner')?.value || '20:30'
-        };
-      }
-
       async function refreshPushUI() {
         const badge = document.getElementById('pushStatusBadge');
         const toggleBtn = document.getElementById('pushToggleBtn');
         const testBtn = document.getElementById('pushTestBtn');
-        const schedWrap = document.getElementById('pushScheduleWrap');
         if (!badge || !toggleBtn) return;
 
         if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
@@ -5073,19 +5063,7 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
           ? 'px-3.5 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold flex items-center gap-1.5'
           : 'px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold flex items-center gap-1.5';
         if (testBtn) testBtn.classList.toggle('hidden', !isSub);
-        if (schedWrap) schedWrap.classList.toggle('hidden', !isSub);
         if (window.lucide) lucide.createIcons();
-
-        if (CLOUD_ENABLED && cloudToken && isSub) {
-          try {
-            const res = await sbRpc('nl_push_get_prefs', { p_token: cloudToken });
-            const p = res?.prefs || {};
-            if (p.breakfast) document.getElementById('pushTimeBreakfast').value = p.breakfast;
-            if (p.lunch) document.getElementById('pushTimeLunch').value = p.lunch;
-            if (p.water) document.getElementById('pushTimeWater').value = p.water;
-            if (p.dinner) document.getElementById('pushTimeDinner').value = p.dinner;
-          } catch (e) {}
-        }
       }
 
       document.getElementById('pushToggleBtn')?.addEventListener('click', async () => {
@@ -5129,23 +5107,12 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
             p_endpoint: j.endpoint,
             p_p256dh: j.keys?.p256dh || '',
             p_auth: j.keys?.auth || '',
-            p_user_agent: navigator.userAgent || '',
-            p_prefs: readPushPrefsFromInputs()
+            p_user_agent: navigator.userAgent || ''
           });
           showToast('Chrome Push Notifications enabled!');
           refreshPushUI();
         } catch (err) {
           showToast(err.message || 'Could not subscribe for push notifications', 'error');
-        }
-      });
-
-      document.getElementById('pushSavePrefsBtn')?.addEventListener('click', async () => {
-        if (!CLOUD_ENABLED || !cloudToken) return;
-        try {
-          await sbRpc('nl_push_save_prefs', { p_token: cloudToken, p_prefs: readPushPrefsFromInputs() });
-          showToast('Reminder schedule saved!');
-        } catch (err) {
-          showToast(err.message || 'Could not save schedule', 'error');
         }
       });
 
@@ -5167,6 +5134,67 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
         } finally {
           btn.disabled = false;
         }
+      });
+
+      // Admin Auto-Reminder Control Panel
+      async function renderAdminReminderConfig() {
+        if (!hasAdminPerm('manage_controls')) return;
+        const countEl = document.getElementById('adminPushSubCount');
+        if (CLOUD_ENABLED && cloudToken) {
+          try {
+            const res = await sbRpc('nl_admin_get_reminder_config', { p_token: cloudToken });
+            const c = res?.config || {};
+            const cnt = Number(res?.subscribed_devices) || 0;
+            if (countEl) countEl.textContent = `${cnt} device${cnt === 1 ? '' : 's'}`;
+            const en = document.getElementById('adminRemEnabled');
+            if (en) en.checked = c.enabled !== false;
+            const iv = document.getElementById('adminRemInterval');
+            if (iv) iv.value = `${c.minMinutes || 45}-${c.maxMinutes || 60}`;
+            const sh = document.getElementById('adminRemStartHour');
+            if (sh) sh.value = String(c.startHour ?? 8);
+            const eh = document.getElementById('adminRemEndHour');
+            if (eh) eh.value = String(c.endHour ?? 22);
+            const t = c.types || {};
+            const setChk = (id, val) => { const el = document.getElementById(id); if (el) el.checked = val !== false; };
+            setChk('adminRemTypeWater', t.water);
+            setChk('adminRemTypeCalories', t.calories);
+            setChk('adminRemTypeProtein', t.protein);
+            setChk('adminRemTypeHabits', t.habits);
+          } catch (e) {}
+        }
+      }
+
+      document.getElementById('adminSaveRemConfigBtn')?.addEventListener('click', async () => {
+        if (!hasAdminPerm('manage_controls')) {
+          showToast('Permission required to update reminder settings', 'error');
+          return;
+        }
+        const [minM, maxM] = (document.getElementById('adminRemInterval')?.value || '45-60').split('-').map(Number);
+        const cfg = {
+          enabled: !!document.getElementById('adminRemEnabled')?.checked,
+          minMinutes: minM || 45,
+          maxMinutes: maxM || 60,
+          startHour: Number(document.getElementById('adminRemStartHour')?.value) || 8,
+          endHour: Number(document.getElementById('adminRemEndHour')?.value) || 22,
+          types: {
+            water: !!document.getElementById('adminRemTypeWater')?.checked,
+            calories: !!document.getElementById('adminRemTypeCalories')?.checked,
+            protein: !!document.getElementById('adminRemTypeProtein')?.checked,
+            habits: !!document.getElementById('adminRemTypeHabits')?.checked
+          }
+        };
+        if (CLOUD_ENABLED && cloudToken) {
+          try {
+            await sbRpc('nl_admin_set_reminder_config', { p_token: cloudToken, p_config: cfg });
+            showToast(cfg.enabled ? `Auto-reminders saved (${cfg.minMinutes}–${cfg.maxMinutes} min)!` : 'Auto-reminders paused');
+          } catch (err) {
+            showToast(err.message || 'Could not save reminder settings', 'error');
+          }
+          return;
+        }
+        db.sharedApi.reminderConfig = cfg;
+        saveDB();
+        showToast('Auto-reminder settings saved!');
       });
 
       document.getElementById('adminSendPushBtn')?.addEventListener('click', async () => {

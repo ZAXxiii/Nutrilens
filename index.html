@@ -40,7 +40,7 @@
       }
     };
   </script>
-    <link rel="stylesheet" href="styles.css?v=30" />
+    <link rel="stylesheet" href="styles.css?v=31" />
 </head>
 <body class="min-h-screen flex flex-col">
 
@@ -1274,29 +1274,6 @@
                   Send Test Ping
                 </button>
               </div>
-              <div id="pushScheduleWrap" class="hidden pt-2 space-y-2.5">
-                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  <div>
-                    <label for="pushTimeBreakfast" class="block text-[11px] font-semibold text-slate-600 mb-1">Breakfast</label>
-                    <input id="pushTimeBreakfast" type="time" value="09:00" class="w-full px-2 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold" />
-                  </div>
-                  <div>
-                    <label for="pushTimeLunch" class="block text-[11px] font-semibold text-slate-600 mb-1">Lunch</label>
-                    <input id="pushTimeLunch" type="time" value="13:30" class="w-full px-2 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold" />
-                  </div>
-                  <div>
-                    <label for="pushTimeWater" class="block text-[11px] font-semibold text-slate-600 mb-1">Water</label>
-                    <input id="pushTimeWater" type="time" value="16:00" class="w-full px-2 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold" />
-                  </div>
-                  <div>
-                    <label for="pushTimeDinner" class="block text-[11px] font-semibold text-slate-600 mb-1">Dinner</label>
-                    <input id="pushTimeDinner" type="time" value="20:30" class="w-full px-2 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold" />
-                  </div>
-                </div>
-                <button id="pushSavePrefsBtn" type="button" class="px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold">
-                  Save Reminder Times
-                </button>
-              </div>
             </div>
 
             <div class="space-y-3">
@@ -1413,30 +1390,107 @@
           </div>
         </div>
 
-        <!-- Admin Push Notification Blast -->
-        <div id="adminPushBlastCard" class="card p-6 space-y-4">
-          <div class="flex items-center gap-2.5">
-            <div class="w-10 h-10 rounded-xl bg-violet-100 text-violet-700 flex items-center justify-center">
-              <i data-lucide="send" class="w-5 h-5"></i>
+        <!-- Admin Notification Control Panel & Push Blast -->
+        <div id="adminPushBlastCard" class="card p-6 space-y-5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+              <div class="w-10 h-10 rounded-xl bg-violet-100 text-violet-700 flex items-center justify-center">
+                <i data-lucide="bell-ring" class="w-5 h-5"></i>
+              </div>
+              <div>
+                <h2 class="text-base font-bold text-slate-900">Notifications &amp; Auto-Reminders</h2>
+                <p class="text-xs text-slate-500">Rotate smart reminders (water, calories, protein, habits) every 45–60 mins, or send a manual push blast.</p>
+              </div>
             </div>
-            <div>
-              <h2 class="text-base font-bold text-slate-900">Send Chrome Push Notification</h2>
-              <p class="text-xs text-slate-500">Ping all users who enabled notifications—even if their browser is closed.</p>
+            <span id="adminPushSubCount" class="self-start sm:self-auto px-3 py-1 rounded-full bg-violet-50 border border-violet-200 text-violet-800 text-xs font-bold">0 devices</span>
+          </div>
+
+          <!-- Auto-Reminders Control Panel -->
+          <div class="rounded-2xl border border-slate-200/80 bg-slate-50/80 p-4 space-y-3.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <label class="flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer select-none">
+                <input id="adminRemEnabled" type="checkbox" checked class="w-4 h-4 accent-violet-600 rounded" />
+                <span>Enable Automatic Rotating Reminders</span>
+              </label>
+              <span class="text-[11px] font-semibold text-slate-500">Skips goals already completed today</span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label for="adminRemInterval" class="block text-[11px] font-semibold text-slate-600 mb-1">Frequency</label>
+                <select id="adminRemInterval" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold">
+                  <option value="45-60" selected>Every 45 – 60 mins</option>
+                  <option value="60-90">Every 60 – 90 mins</option>
+                  <option value="90-120">Every 90 – 120 mins</option>
+                </select>
+              </div>
+              <div>
+                <label for="adminRemStartHour" class="block text-[11px] font-semibold text-slate-600 mb-1">Active From (IST)</label>
+                <select id="adminRemStartHour" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold">
+                  <option value="6">6:00 AM</option>
+                  <option value="7">7:00 AM</option>
+                  <option value="8" selected>8:00 AM</option>
+                  <option value="9">9:00 AM</option>
+                  <option value="10">10:00 AM</option>
+                </select>
+              </div>
+              <div>
+                <label for="adminRemEndHour" class="block text-[11px] font-semibold text-slate-600 mb-1">Active Until (IST)</label>
+                <select id="adminRemEndHour" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold">
+                  <option value="20">8:00 PM</option>
+                  <option value="21">9:00 PM</option>
+                  <option value="22" selected>10:00 PM</option>
+                  <option value="23">11:00 PM</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="space-y-1.5">
+              <span class="block text-[11px] font-semibold text-slate-600">Reminder Categories (Rotates Automatically)</span>
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-semibold text-slate-700">
+                <label class="flex items-center gap-2 px-3 py-2 rounded-xl bg-white border border-slate-200 cursor-pointer select-none">
+                  <input id="adminRemTypeWater" type="checkbox" checked class="w-3.5 h-3.5 accent-sky-600 rounded" />
+                  <span>💧 Water</span>
+                </label>
+                <label class="flex items-center gap-2 px-3 py-2 rounded-xl bg-white border border-slate-200 cursor-pointer select-none">
+                  <input id="adminRemTypeCalories" type="checkbox" checked class="w-3.5 h-3.5 accent-emerald-600 rounded" />
+                  <span>🔥 Calories</span>
+                </label>
+                <label class="flex items-center gap-2 px-3 py-2 rounded-xl bg-white border border-slate-200 cursor-pointer select-none">
+                  <input id="adminRemTypeProtein" type="checkbox" checked class="w-3.5 h-3.5 accent-violet-600 rounded" />
+                  <span>🥩 Protein</span>
+                </label>
+                <label class="flex items-center gap-2 px-3 py-2 rounded-xl bg-white border border-slate-200 cursor-pointer select-none">
+                  <input id="adminRemTypeHabits" type="checkbox" checked class="w-3.5 h-3.5 accent-amber-600 rounded" />
+                  <span>✅ Habits</span>
+                </label>
+              </div>
+            </div>
+
+            <div class="flex justify-end">
+              <button id="adminSaveRemConfigBtn" type="button" class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold flex items-center gap-1.5">
+                <i data-lucide="save" class="w-3.5 h-3.5"></i> Save Auto-Reminder Settings
+              </button>
             </div>
           </div>
-          <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-            <div class="md:col-span-3">
-              <label for="adminPushTitleInput" class="block text-xs font-semibold text-slate-700 mb-1">Title</label>
-              <input id="adminPushTitleInput" type="text" maxlength="80" value="NutriLens Reminder" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold" />
-            </div>
-            <div class="md:col-span-6">
-              <label for="adminPushBodyInput" class="block text-xs font-semibold text-slate-700 mb-1">Message</label>
-              <input id="adminPushBodyInput" type="text" maxlength="220" placeholder="e.g. Don't forget to log your dinner & protein today!" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
-            </div>
-            <div class="md:col-span-3">
-              <button id="adminSendPushBtn" type="button" class="w-full px-4 py-2.5 rounded-xl bg-violet-700 hover:bg-violet-800 text-white text-xs font-bold flex items-center justify-center gap-1.5">
-                <i data-lucide="bell-ring" class="w-4 h-4"></i> Send to All
-              </button>
+
+          <!-- Manual Push Blast -->
+          <div class="space-y-2">
+            <p class="text-xs font-bold text-slate-700 uppercase tracking-wide">Send Instant Push Blast</p>
+            <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+              <div class="md:col-span-3">
+                <label for="adminPushTitleInput" class="block text-xs font-semibold text-slate-700 mb-1">Title</label>
+                <input id="adminPushTitleInput" type="text" maxlength="80" value="NutriLens Reminder" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold" />
+              </div>
+              <div class="md:col-span-6">
+                <label for="adminPushBodyInput" class="block text-xs font-semibold text-slate-700 mb-1">Message</label>
+                <input id="adminPushBodyInput" type="text" maxlength="220" placeholder="e.g. Don't forget to log your dinner &amp; protein today!" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+              </div>
+              <div class="md:col-span-3">
+                <button id="adminSendPushBtn" type="button" class="w-full px-4 py-2.5 rounded-xl bg-violet-700 hover:bg-violet-800 text-white text-xs font-bold flex items-center justify-center gap-1.5">
+                  <i data-lucide="send" class="w-4 h-4"></i> Send to All
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -1976,6 +2030,6 @@
   <div id="toastWrap" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
     <script src="config.js"></script>
-  <script src="app.js?v=30"></script>
+  <script src="app.js?v=31"></script>
 </body>
 </html>
