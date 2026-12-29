@@ -10,6 +10,8 @@
       const SB_KEY = (CFG.SUPABASE_ANON_KEY || '').trim();
       const CLOUD_ENABLED = !!(SB_URL && SB_KEY);
       const PROXY_URL = (CFG.GEMINI_PROXY_URL || '').trim() || (SB_URL ? `${SB_URL}/functions/v1/analyze-meal` : '');
+      const PUSH_URL = (CFG.PUSH_FUNCTION_URL || '').trim() || (SB_URL ? `${SB_URL}/functions/v1/send-push` : '');
+      const VAPID_PUBLIC_KEY = (CFG.VAPID_PUBLIC_KEY || '').trim() || 'BJRYPW0ZYZ-6P9d45xjg-nxRoVZzj3zCO17IGM0MHyX5CTg-ECWEpCu-_spnK4eD6WEuKyHwVBhwN-IoMspIIMY';
       const SESSION_TOKEN_KEY = 'nutrilens_cloud_session_token';
 
       let cloudToken = null;
@@ -2800,6 +2802,7 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
         applyAccentTheme((accData.ui && accData.ui.accent) || localStorage.getItem(ACCENT_STORAGE_KEY) || '#059669', false);
         applyCardStyle((accData.ui && accData.ui.cardStyle) || localStorage.getItem(CARD_STYLE_STORAGE_KEY) || 'default', false);
         applyFontSize((accData.ui && accData.ui.fontSize) || localStorage.getItem(FONT_SIZE_STORAGE_KEY) || 'normal', false);
+        if (typeof refreshPushUI === 'function') refreshPushUI();
       }
 
       function computeBodyweightMacros(calories, settings) {
@@ -2898,6 +2901,7 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
         document.getElementById('adminApiBox')?.classList.toggle('hidden', !canApi);
         document.getElementById('adminControlsCard')?.classList.toggle('hidden', !canControls);
         document.getElementById('adminBarcodeCard')?.classList.toggle('hidden', !canControls);
+        document.getElementById('adminPushBlastCard')?.classList.toggle('hidden', !canControls);
         if (canControls) renderAdminBarcodes();
         document.getElementById('adminCreateUserCard')?.classList.toggle('hidden', !canCreate);
         document.getElementById('adminExportAllBtn')?.classList.toggle('hidden', !canExport);
@@ -5003,4 +5007,200 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
           showAuthScreen();
         }
       })();
-    })();
+    
+      // ==================== TRUE WEB PUSH NOTIFICATIONS ====================
+      let pushSwReg = null;
+
+      function urlBase64ToUint8Array(base64String) {
+        const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+        const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+        const raw = atob(base64);
+        const arr = new Uint8Array(raw.length);
+        for (let i = 0; i < raw.length; i++) arr[i] = raw.charCodeAt(i);
+        return arr;
+      }
+
+      async function ensurePushServiceWorker() {
+        if (!('serviceWorker' in navigator) || !('PushManager' in window)) return null;
+        if (pushSwReg) return pushSwReg;
+        try {
+          pushSwReg = await navigator.serviceWorker.register('./sw.js');
+          await navigator.serviceWorker.ready;
+          return pushSwReg;
+        } catch (e) {
+          return null;
+        }
+      }
+
+      function readPushPrefsFromInputs() {
+        return {
+          enabled: true,
+          breakfast: document.getElementById('pushTimeBreakfast')?.value || '09:00',
+          lunch: document.getElementById('pushTimeLunch')?.value || '13:30',
+          water: document.getElementById('pushTimeWater')?.value || '16:00',
+          dinner: document.getElementById('pushTimeDinner')?.value || '20:30'
+        };
+      }
+
+      async function refreshPushUI() {
+        const badge = document.getElementById('pushStatusBadge');
+        const toggleBtn = document.getElementById('pushToggleBtn');
+        const testBtn = document.getElementById('pushTestBtn');
+        const schedWrap = document.getElementById('pushScheduleWrap');
+        if (!badge || !toggleBtn) return;
+
+        if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+          badge.textContent = 'Unsupported';
+          toggleBtn.disabled = true;
+          return;
+        }
+
+        const reg = await ensurePushServiceWorker();
+        const sub = reg ? await reg.pushManager.getSubscription().catch(() => null) : null;
+        const isSub = !!(sub && Notification.permission === 'granted');
+
+        badge.textContent = isSub ? 'Active' : (Notification.permission === 'denied' ? 'Blocked' : 'Off');
+        badge.className = isSub
+          ? 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800'
+          : (Notification.permission === 'denied'
+            ? 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700'
+            : 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600');
+
+        toggleBtn.innerHTML = isSub
+          ? '<i data-lucide="bell-off" class="w-3.5 h-3.5"></i> Disable on This Device'
+          : '<i data-lucide="bell" class="w-3.5 h-3.5"></i> Enable Notifications';
+        toggleBtn.className = isSub
+          ? 'px-3.5 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold flex items-center gap-1.5'
+          : 'px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold flex items-center gap-1.5';
+        if (testBtn) testBtn.classList.toggle('hidden', !isSub);
+        if (schedWrap) schedWrap.classList.toggle('hidden', !isSub);
+        if (window.lucide) lucide.createIcons();
+
+        if (CLOUD_ENABLED && cloudToken && isSub) {
+          try {
+            const res = await sbRpc('nl_push_get_prefs', { p_token: cloudToken });
+            const p = res?.prefs || {};
+            if (p.breakfast) document.getElementById('pushTimeBreakfast').value = p.breakfast;
+            if (p.lunch) document.getElementById('pushTimeLunch').value = p.lunch;
+            if (p.water) document.getElementById('pushTimeWater').value = p.water;
+            if (p.dinner) document.getElementById('pushTimeDinner').value = p.dinner;
+          } catch (e) {}
+        }
+      }
+
+      document.getElementById('pushToggleBtn')?.addEventListener('click', async () => {
+        if (!CLOUD_ENABLED || !cloudToken) {
+          showToast('Cloud sync required for push notifications', 'error');
+          return;
+        }
+        const reg = await ensurePushServiceWorker();
+        if (!reg) {
+          showToast('Service Worker could not start on this browser', 'error');
+          return;
+        }
+        const existing = await reg.pushManager.getSubscription();
+        if (existing) {
+          try {
+            await sbRpc('nl_push_unsubscribe', { p_token: cloudToken, p_endpoint: existing.endpoint });
+            await existing.unsubscribe();
+            showToast('Notifications disabled on this device');
+          } catch (err) {
+            showToast(err.message || 'Could not disable notifications', 'error');
+          }
+          refreshPushUI();
+          return;
+        }
+
+        const perm = await Notification.requestPermission();
+        if (perm !== 'granted') {
+          showToast('Notification permission denied in browser settings', 'error');
+          refreshPushUI();
+          return;
+        }
+
+        try {
+          const sub = await reg.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
+          });
+          const j = sub.toJSON();
+          await sbRpc('nl_push_subscribe', {
+            p_token: cloudToken,
+            p_endpoint: j.endpoint,
+            p_p256dh: j.keys?.p256dh || '',
+            p_auth: j.keys?.auth || '',
+            p_user_agent: navigator.userAgent || '',
+            p_prefs: readPushPrefsFromInputs()
+          });
+          showToast('Chrome Push Notifications enabled!');
+          refreshPushUI();
+        } catch (err) {
+          showToast(err.message || 'Could not subscribe for push notifications', 'error');
+        }
+      });
+
+      document.getElementById('pushSavePrefsBtn')?.addEventListener('click', async () => {
+        if (!CLOUD_ENABLED || !cloudToken) return;
+        try {
+          await sbRpc('nl_push_save_prefs', { p_token: cloudToken, p_prefs: readPushPrefsFromInputs() });
+          showToast('Reminder schedule saved!');
+        } catch (err) {
+          showToast(err.message || 'Could not save schedule', 'error');
+        }
+      });
+
+      document.getElementById('pushTestBtn')?.addEventListener('click', async () => {
+        if (!CLOUD_ENABLED || !cloudToken || !PUSH_URL) return;
+        const btn = document.getElementById('pushTestBtn');
+        btn.disabled = true;
+        try {
+          const resp = await fetch(PUSH_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'apikey': SB_KEY, 'Authorization': `Bearer ${SB_KEY}` },
+            body: JSON.stringify({ sessionToken: cloudToken, mode: 'test' })
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok || data.error) throw new Error(data.error || `Failed (${resp.status})`);
+          showToast(`Test notification sent (${data.sent || 1} device)!`);
+        } catch (err) {
+          showToast(err.message || 'Test ping failed', 'error');
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      document.getElementById('adminSendPushBtn')?.addEventListener('click', async () => {
+        if (!hasAdminPerm('manage_controls')) {
+          showToast('Permission required to send push notifications', 'error');
+          return;
+        }
+        const title = document.getElementById('adminPushTitleInput')?.value.trim() || 'NutriLens';
+        const message = document.getElementById('adminPushBodyInput')?.value.trim() || '';
+        if (!message) {
+          showToast('Enter a notification message first', 'error');
+          return;
+        }
+        if (!CLOUD_ENABLED || !cloudToken || !PUSH_URL) {
+          showToast('Cloud Edge Function required to send push blasts', 'error');
+          return;
+        }
+        const btn = document.getElementById('adminSendPushBtn');
+        btn.disabled = true;
+        try {
+          const resp = await fetch(PUSH_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'apikey': SB_KEY, 'Authorization': `Bearer ${SB_KEY}` },
+            body: JSON.stringify({ sessionToken: cloudToken, mode: 'broadcast', title, message })
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok || data.error) throw new Error(data.error || `Failed (${resp.status})`);
+          document.getElementById('adminPushBodyInput').value = '';
+          showToast(`Push sent to ${data.sent || 0} subscribed device${data.sent === 1 ? '' : 's'}!`);
+        } catch (err) {
+          showToast(err.message || 'Could not send push notification', 'error');
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+})();

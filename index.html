@@ -8,6 +8,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="NutriLens" />
+  <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='28' fill='%23059669'/%3E%3Cpath d='M36 48V38a6 6 0 0 1 6-6h10M92 48V38a6 6 0 0 0-6-6H76M36 80v10a6 6 0 0 0 6 6h10M92 80v10a6 6 0 0 1-6 6H76' stroke='%23fff' stroke-width='8' stroke-linecap='round' fill='none'/%3E%3Cline x1='30' y1='64' x2='98' y2='64' stroke='%23a7f3d0' stroke-width='8' stroke-linecap='round'/%3E%3C/svg%3E" />
   <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='28' fill='%23059669'/%3E%3Cpath d='M36 48V38a6 6 0 0 1 6-6h10M92 48V38a6 6 0 0 0-6-6H76M36 80v10a6 6 0 0 0 6 6h10M92 80v10a6 6 0 0 1-6 6H76' stroke='%23fff' stroke-width='8' stroke-linecap='round' fill='none'/%3E%3Cline x1='30' y1='64' x2='98' y2='64' stroke='%23a7f3d0' stroke-width='8' stroke-linecap='round'/%3E%3C/svg%3E" />
   <title>NutriLens — Calorie Tracker & Meal Planner</title>
@@ -39,7 +40,7 @@
       }
     };
   </script>
-    <link rel="stylesheet" href="styles.css?v=29" />
+    <link rel="stylesheet" href="styles.css?v=30" />
 </head>
 <body class="min-h-screen flex flex-col">
 
@@ -1256,6 +1257,48 @@
               </div>
             </div>
 
+            <!-- Chrome Push Reminders -->
+            <div id="accountPushCard" class="space-y-3 pb-4 border-b border-slate-100">
+              <div class="flex items-center justify-between gap-2">
+                <h3 class="text-xs font-bold text-slate-700 uppercase tracking-wide flex items-center gap-1.5">
+                  <i data-lucide="bell-ring" class="w-3.5 h-3.5 text-emerald-700"></i> Chrome Push Reminders
+                </h3>
+                <span id="pushStatusBadge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">Off</span>
+              </div>
+              <p class="text-xs text-slate-500">Get meal &amp; water reminders on your phone even when Chrome is closed.</p>
+              <div class="flex flex-wrap gap-2">
+                <button id="pushToggleBtn" type="button" class="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold flex items-center gap-1.5">
+                  <i data-lucide="bell" class="w-3.5 h-3.5"></i> Enable Notifications
+                </button>
+                <button id="pushTestBtn" type="button" class="hidden px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700">
+                  Send Test Ping
+                </button>
+              </div>
+              <div id="pushScheduleWrap" class="hidden pt-2 space-y-2.5">
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <div>
+                    <label for="pushTimeBreakfast" class="block text-[11px] font-semibold text-slate-600 mb-1">Breakfast</label>
+                    <input id="pushTimeBreakfast" type="time" value="09:00" class="w-full px-2 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold" />
+                  </div>
+                  <div>
+                    <label for="pushTimeLunch" class="block text-[11px] font-semibold text-slate-600 mb-1">Lunch</label>
+                    <input id="pushTimeLunch" type="time" value="13:30" class="w-full px-2 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold" />
+                  </div>
+                  <div>
+                    <label for="pushTimeWater" class="block text-[11px] font-semibold text-slate-600 mb-1">Water</label>
+                    <input id="pushTimeWater" type="time" value="16:00" class="w-full px-2 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold" />
+                  </div>
+                  <div>
+                    <label for="pushTimeDinner" class="block text-[11px] font-semibold text-slate-600 mb-1">Dinner</label>
+                    <input id="pushTimeDinner" type="time" value="20:30" class="w-full px-2 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold" />
+                  </div>
+                </div>
+                <button id="pushSavePrefsBtn" type="button" class="px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold">
+                  Save Reminder Times
+                </button>
+              </div>
+            </div>
+
             <div class="space-y-3">
               <h3 class="text-xs font-bold text-slate-700 uppercase tracking-wide">My Personal Data</h3>
               <p class="text-xs text-slate-500">Export a backup of your logs, planner, and custom meals, or clear logged meals.</p>
@@ -1365,6 +1408,34 @@
               </button>
               <button id="adminClearAnnBtn" type="button" class="px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold" title="Clear announcement">
                 Clear
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Admin Push Notification Blast -->
+        <div id="adminPushBlastCard" class="card p-6 space-y-4">
+          <div class="flex items-center gap-2.5">
+            <div class="w-10 h-10 rounded-xl bg-violet-100 text-violet-700 flex items-center justify-center">
+              <i data-lucide="send" class="w-5 h-5"></i>
+            </div>
+            <div>
+              <h2 class="text-base font-bold text-slate-900">Send Chrome Push Notification</h2>
+              <p class="text-xs text-slate-500">Ping all users who enabled notifications—even if their browser is closed.</p>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+            <div class="md:col-span-3">
+              <label for="adminPushTitleInput" class="block text-xs font-semibold text-slate-700 mb-1">Title</label>
+              <input id="adminPushTitleInput" type="text" maxlength="80" value="NutriLens Reminder" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold" />
+            </div>
+            <div class="md:col-span-6">
+              <label for="adminPushBodyInput" class="block text-xs font-semibold text-slate-700 mb-1">Message</label>
+              <input id="adminPushBodyInput" type="text" maxlength="220" placeholder="e.g. Don't forget to log your dinner & protein today!" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+            </div>
+            <div class="md:col-span-3">
+              <button id="adminSendPushBtn" type="button" class="w-full px-4 py-2.5 rounded-xl bg-violet-700 hover:bg-violet-800 text-white text-xs font-bold flex items-center justify-center gap-1.5">
+                <i data-lucide="bell-ring" class="w-4 h-4"></i> Send to All
               </button>
             </div>
           </div>
@@ -1905,6 +1976,6 @@
   <div id="toastWrap" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
     <script src="config.js"></script>
-  <script src="app.js?v=29"></script>
+  <script src="app.js?v=30"></script>
 </body>
 </html>
