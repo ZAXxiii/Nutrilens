@@ -3331,46 +3331,67 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
         const btn = document.getElementById('rcCustomAddBtn');
         const orig = btn.textContent;
         btn.disabled = true;
-        btn.textContent = 'Detecting...';
+        btn.textContent = 'Analyzing...';
 
         const validCats = ['Produce', 'Dairy & Protein', 'Grains & Pulses', 'Pantry & Spices'];
-        let resultItem = null;
+        let parsedItems = [];
+        let lastErr = '';
 
-        // First try shared Cloud/Gemini backend to estimate macros + grocery category
+        const normalizeItem = (r, fallbackName) => {
+          const cleanName = String(r?.name || fallbackName || text).trim();
+          const cat = validCats.includes(r?.category) ? r.category : detectIngredientGroceryCat(cleanName);
+          return {
+            name: cleanName,
+            qtyLabel: String(r?.qty || r?.serving || '1 portion').trim(),
+            cat,
+            cal: Math.round(Number(r?.calories) || 0),
+            p: Math.round((Number(r?.protein) || 0) * 10) / 10,
+            c: Math.round((Number(r?.carbs) || 0) * 10) / 10,
+            f: Math.round((Number(r?.fat) || 0) * 10) / 10,
+            fib: Math.round((Number(r?.fiber) || 0) * 10) / 10
+          };
+        };
+
         try {
-          const prompt = `Estimate nutrition and grocery category for this single ingredient: "${text}". Return strict JSON only with keys: name (clean ingredient name without quantity), qty (quantity string e.g. "100g" or "1 tbsp"), category (MUST be exactly one of: "Produce", "Dairy & Protein", "Grains & Pulses", "Pantry & Spices"), calories (number), protein (number), carbs (number), fat (number), fiber (number).`;
           if (CLOUD_ENABLED && PROXY_URL && cloudToken) {
             const resp = await fetch(PROXY_URL, {
               method: 'POST',
               headers: {
                 'Content-Type': 'application/json',
-                ...(SB_ANON ? { 'apikey': SB_ANON, 'Authorization': `Bearer ${SB_ANON}` } : {})
+                ...(SB_KEY ? { 'apikey': SB_KEY, 'Authorization': `Bearer ${SB_KEY}` } : {})
               },
               body: JSON.stringify({
                 sessionToken: cloudToken,
-                mode: 'text',
-                mealDescription: prompt,
-                model: db.sharedApi?.model || 'gemini-3.8-flash'
+                mode: 'ingredient',
+                textDescription: text
               })
             });
             const data = await resp.json().catch(() => ({}));
-            if (resp.ok && data?.result) {
-              const r = data.result;
-              const cat = validCats.includes(r.category) ? r.category : detectIngredientGroceryCat(r.name || text);
-              resultItem = {
-                name: r.name || text,
-                qtyLabel: r.qty || r.serving || '1 portion',
-                cat,
-                cal: Math.round(Number(r.calories) || 0),
-                p: Math.round((Number(r.protein) || 0) * 10) / 10,
-                c: Math.round((Number(r.carbs) || 0) * 10) / 10,
-                f: Math.round((Number(r.fat) || 0) * 10) / 10,
-                fib: Math.round((Number(r.fiber) || 0) * 10) / 10
-              };
+            if (!resp.ok || data?.error) {
+              throw new Error(data?.error || `Analysis failed (${resp.status})`);
+            }
+            if (Array.isArray(data?.ingredients) && data.ingredients.length) {
+              parsedItems = data.ingredients.map(r => normalizeItem(r));
+            } else if (data?.meal) {
+              const m = data.meal;
+              if (Array.isArray(m.items) && m.items.length > 1) {
+                parsedItems = m.items.map(it => normalizeItem({ ...it, qty: it.qty || '1 portion', fiber: 0 }));
+              } else {
+                parsedItems = [normalizeItem({
+                  name: m.name || text,
+                  qty: m.serving || '1 portion',
+                  calories: m.calories,
+                  protein: m.protein,
+                  carbs: m.carbs,
+                  fat: m.fat,
+                  fiber: m.fiber
+                })];
+              }
             }
           } else if (db.sharedApi?.apiKey && db.sharedApi.apiKey.trim().length > 10) {
             const model = db.sharedApi.model || 'gemini-3.8-flash';
-            const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(db.sharedApi.apiKey.trim())}`, {
+            const prompt = `Analyze the following ingredient or comma-separated list of ingredients and calculate accurate nutrition values for EACH ingredient: "${text}". Return strict JSON only: { "ingredients": [ { "name": "Clean ingredient name without quantity", "qty": "100g", "category": "Produce | Dairy & Protein | Grains & Pulses | Pantry & Spices", "calories": 145, "protein": 15, "carbs": 3, "fat": 8, "fiber": 1 } ] }`;
+            const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(db.sharedApi.apiKey.trim())}`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
@@ -3379,46 +3400,41 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
               })
             });
             const json = await resp.json().catch(() => ({}));
-            const rawStr = json?.candidates?.[0]?.content?.parts?.[0]?.text;
-            if (rawStr) {
-              const r = JSON.parse(rawStr.replace(/^```json\s*|```$/g, '').trim());
-              const cat = validCats.includes(r.category) ? r.category : detectIngredientGroceryCat(r.name || text);
-              resultItem = {
-                name: r.name || text,
-                qtyLabel: r.qty || '1 portion',
-                cat,
-                cal: Math.round(Number(r.calories) || 0),
-                p: Math.round((Number(r.protein) || 0) * 10) / 10,
-                c: Math.round((Number(r.carbs) || 0) * 10) / 10,
-                f: Math.round((Number(r.fat) || 0) * 10) / 10,
-                fib: Math.round((Number(r.fiber) || 0) * 10) / 10
-              };
+            if (!resp.ok || json?.error) {
+              throw new Error(json?.error?.message || `Analysis failed (${resp.status})`);
             }
+            const rawStr = json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+            if (rawStr) {
+              const parsed = JSON.parse(rawStr.replace(/```json|```/g, '').trim());
+              const arr = Array.isArray(parsed?.ingredients) ? parsed.ingredients : [parsed];
+              parsedItems = arr.map(r => normalizeItem(r));
+            }
+          } else {
+            throw new Error('Live meal analysis is not connected. Sign in or check Admin settings.');
           }
-        } catch (e) {}
-
-        // Fallback to local smart estimator + category detector if offline/demo
-        if (!resultItem) {
-          const est = estimateTextMealLocally(text);
-          const qtyMatch = text.match(/(\d+(?:\.\d+)?\s*(?:g|gm|ml|tbsp|tsp|cup|cups|bowl|bowls|slice|slices|pcs|scoop)?)/i);
-          resultItem = {
-            name: text.replace(/^\d+(?:\.\d+)?\s*(?:g|gm|ml|tbsp|tsp|cup|cups|bowl|bowls|slice|slices|pcs|scoop)?\s*/i, '').trim() || text,
-            qtyLabel: qtyMatch ? qtyMatch[1].trim() : '1 serving',
-            cat: detectIngredientGroceryCat(text),
-            cal: Math.round(est.calories || 100),
-            p: Math.round((est.protein || 0) * 10) / 10,
-            c: Math.round((est.carbs || 0) * 10) / 10,
-            f: Math.round((est.fat || 0) * 10) / 10,
-            fib: Math.round((est.fiber || 0) * 10) / 10
-          };
+        } catch (err) {
+          lastErr = err?.message || 'Could not analyze ingredient.';
+        } finally {
+          btn.disabled = false;
+          btn.textContent = orig;
         }
 
-        recipeCalcItems.push(resultItem);
+        if (!parsedItems.length) {
+          showToast(lastErr || 'Could not analyze ingredient — please try again.', 'error');
+          return;
+        }
+
+        parsedItems.forEach(it => recipeCalcItems.push(it));
         renderRecipeCalcList();
         document.getElementById('rcCustomIngInput').value = '';
-        btn.disabled = false;
-        btn.textContent = orig;
-        showToast(`Added ${resultItem.name} (${resultItem.cat})`);
+        if (parsedItems.length === 1) {
+          const it = parsedItems[0];
+          showToast(`Added ${it.name} (${it.cal} kcal · ${it.p}g P)`);
+        } else {
+          const totCal = parsedItems.reduce((s, i) => s + i.cal, 0);
+          const totP = Math.round(parsedItems.reduce((s, i) => s + i.p, 0) * 10) / 10;
+          showToast(`Added ${parsedItems.length} ingredients (${totCal} kcal · ${totP}g P)`);
+        }
       }
 
       // ---- Clean Manual Quick Add / Custom Meal Modal ----
