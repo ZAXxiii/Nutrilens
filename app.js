@@ -17,8 +17,12 @@
       let cloudAuthUser = null;
       let cloudViewUser = null;
       let cloudUserData = null;
+      const PENDING_CLOUD_SAVE_KEY = 'nutrilens_pending_cloud_save_v1';
       let cloudAdminUsers = [];
       let cloudSaveTimer = null;
+      let cloudSaveInFlight = false;
+      let cloudSaveDirty = false;
+      let cloudSaveRevision = 0;
 
       try { cloudToken = localStorage.getItem(SESSION_TOKEN_KEY) || null; } catch (e) {}
 
@@ -41,23 +45,141 @@
         return data;
       }
 
+      function getActiveCloudTargetId() {
+        return (cloudViewUser && cloudAuthUser && cloudViewUser.id !== cloudAuthUser.id)
+          ? cloudViewUser.id : null;
+      }
+
+      function writePendingCloudSnapshot() {
+        if (!CLOUD_ENABLED || !cloudUserData) return;
+        const userId = (cloudViewUser && cloudViewUser.id) || (cloudAuthUser && cloudAuthUser.id);
+        if (!userId) return;
+        try {
+          localStorage.setItem(PENDING_CLOUD_SAVE_KEY, JSON.stringify({
+            userId,
+            targetId: getActiveCloudTargetId(),
+            savedAt: Date.now(),
+            data: cloudUserData
+          }));
+        } catch (e) {}
+      }
+
+      function clearPendingCloudSnapshot(expectedUserId) {
+        try {
+          if (!expectedUserId) {
+            localStorage.removeItem(PENDING_CLOUD_SAVE_KEY);
+            return;
+          }
+          const raw = localStorage.getItem(PENDING_CLOUD_SAVE_KEY);
+          if (!raw) return;
+          const parsed = JSON.parse(raw);
+          if (parsed && parsed.userId === expectedUserId) {
+            localStorage.removeItem(PENDING_CLOUD_SAVE_KEY);
+          }
+        } catch (e) {}
+      }
+
+      function applyPendingCloudSaveIfAny(userId) {
+        if (!CLOUD_ENABLED || !userId) return false;
+        try {
+          const raw = localStorage.getItem(PENDING_CLOUD_SAVE_KEY);
+          if (!raw) return false;
+          const pending = JSON.parse(raw);
+          const ageMs = Date.now() - (Number(pending?.savedAt) || 0);
+          if (pending && pending.userId === userId && pending.data && ageMs >= 0 && ageMs < 24 * 60 * 60 * 1000) {
+            cloudUserData = { ...createFreshUserData(), ...pending.data };
+            return true;
+          }
+        } catch (e) {}
+        return false;
+      }
+
+      async function flushCloudSaveNow() {
+        if (!CLOUD_ENABLED || !cloudToken || !cloudUserData) return;
+        if (cloudSaveInFlight) {
+          cloudSaveDirty = true;
+          return;
+        }
+        clearTimeout(cloudSaveTimer);
+        cloudSaveInFlight = true;
+        cloudSaveDirty = false;
+        const saveRev = cloudSaveRevision;
+        const userId = (cloudViewUser && cloudViewUser.id) || (cloudAuthUser && cloudAuthUser.id);
+        const targetId = getActiveCloudTargetId();
+        try {
+          await sbRpc('nl_save_user_data', {
+            p_token: cloudToken,
+            p_data: cloudUserData,
+            p_target_user_id: targetId
+          });
+          if (cloudSaveRevision === saveRev && !cloudSaveDirty) {
+            clearPendingCloudSnapshot(userId);
+          }
+        } catch (err) {
+          console.warn('Cloud save failed, will retry:', err.message);
+          cloudSaveDirty = true;
+          clearTimeout(cloudSaveTimer);
+          cloudSaveTimer = setTimeout(() => { flushCloudSaveNow(); }, 2000);
+        } finally {
+          cloudSaveInFlight = false;
+          if (cloudSaveDirty && !cloudSaveTimer) {
+            flushCloudSaveNow();
+          } else if (cloudSaveDirty && cloudSaveRevision > saveRev) {
+            clearTimeout(cloudSaveTimer);
+            cloudSaveTimer = null;
+            flushCloudSaveNow();
+          }
+        }
+      }
+
+      function flushCloudSaveKeepalive() {
+        if (!CLOUD_ENABLED || !cloudToken || !cloudUserData) return;
+        const hasPending = (() => {
+          try { return !!localStorage.getItem(PENDING_CLOUD_SAVE_KEY); } catch (e) { return false; }
+        })();
+        if (!hasPending && !cloudSaveDirty && !cloudSaveInFlight) return;
+        writePendingCloudSnapshot();
+        try {
+          const payload = JSON.stringify({
+            p_token: cloudToken,
+            p_data: cloudUserData,
+            p_target_user_id: getActiveCloudTargetId()
+          });
+          if (payload.length <= 60000) {
+            fetch(`${SB_URL}/rest/v1/rpc/nl_save_user_data`, {
+              method: 'POST',
+              keepalive: true,
+              headers: {
+                'Content-Type': 'application/json',
+                'apikey': SB_KEY,
+                'Authorization': `Bearer ${SB_KEY}`
+              },
+              body: payload
+            }).catch(() => {});
+          }
+        } catch (e) {}
+      }
+
       function scheduleCloudSave() {
         if (!CLOUD_ENABLED || !cloudToken || !cloudUserData) return;
+        cloudSaveRevision += 1;
+        writePendingCloudSnapshot();
+        if (cloudSaveInFlight) {
+          cloudSaveDirty = true;
+          return;
+        }
         clearTimeout(cloudSaveTimer);
-        cloudSaveTimer = setTimeout(async () => {
-          try {
-            const targetId = (cloudViewUser && cloudAuthUser && cloudViewUser.id !== cloudAuthUser.id)
-              ? cloudViewUser.id : null;
-            await sbRpc('nl_save_user_data', {
-              p_token: cloudToken,
-              p_data: cloudUserData,
-              p_target_user_id: targetId
-            });
-          } catch (err) {
-            console.warn('Cloud save failed:', err.message);
-          }
-        }, 350);
+        cloudSaveTimer = null;
+        flushCloudSaveNow();
       }
+
+      window.addEventListener('pagehide', flushCloudSaveKeepalive);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') flushCloudSaveKeepalive();
+      });
+      window.addEventListener('online', () => {
+        if (cloudSaveDirty) flushCloudSaveNow();
+      });
 
 
       const AVATAR_COLORS = ['#059669', '#0284c7', '#7c3aed', '#db2777', '#ea580c', '#0d9488', '#4f46e5', '#b45309'];
@@ -5162,12 +5284,14 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
               cloudAuthUser = res.auth_user;
               cloudViewUser = res.view_user;
               cloudUserData = { ...createFreshUserData(), ...(res.data || {}) };
+              const hadUnsavedLocal = applyPendingCloudSaveIfAny(res.view_user.id);
               if (res.gemini_model) db.sharedApi.model = res.gemini_model;
               if (typeof res.announcement === 'string') globalAnnouncementText = res.announcement;
               if (res.daily_scan_limit !== undefined) globalDailyScanLimit = Number(res.daily_scan_limit) || 0;
               loggedInUserId = res.auth_user.id;
               viewingUserId = res.view_user.id;
               mountActiveUser();
+              if (hadUnsavedLocal) scheduleCloudSave();
               return;
             } catch (e) {
               cloudToken = null;
