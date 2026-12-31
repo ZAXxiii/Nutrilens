@@ -50,7 +50,24 @@
           ? cloudViewUser.id : null;
       }
 
+      function sanitizeUserDataBlobs(dataObj) {
+        if (!dataObj || typeof dataObj !== 'object') return dataObj;
+        const stripOversized = (arr) => {
+          if (!Array.isArray(arr)) return;
+          for (let i = 0; i < arr.length; i++) {
+            const it = arr[i];
+            if (it && typeof it.image === 'string' && it.image.length > 15000) {
+              delete it.image;
+            }
+          }
+        };
+        stripOversized(dataObj.logs);
+        stripOversized(dataObj.library);
+        return dataObj;
+      }
+
       function writePendingCloudSnapshot() {
+        sanitizeUserDataBlobs(cloudUserData);
         if (!CLOUD_ENABLED || !cloudUserData) return;
         const userId = (cloudViewUser && cloudViewUser.id) || (cloudAuthUser && cloudAuthUser.id);
         if (!userId) return;
@@ -107,6 +124,7 @@
         const userId = (cloudViewUser && cloudViewUser.id) || (cloudAuthUser && cloudAuthUser.id);
         const targetId = getActiveCloudTargetId();
         try {
+          sanitizeUserDataBlobs(cloudUserData);
           await sbRpc('nl_save_user_data', {
             p_token: cloudToken,
             p_data: cloudUserData,
@@ -117,6 +135,9 @@
           }
         } catch (err) {
           console.warn('Cloud save failed, will retry:', err.message);
+          if (typeof showToast === 'function') {
+            showToast('Sync delayed — retrying save automatically...', 'error');
+          }
           cloudSaveDirty = true;
           clearTimeout(cloudSaveTimer);
           cloudSaveTimer = setTimeout(() => { flushCloudSaveNow(); }, 2000);
@@ -930,6 +951,31 @@
       let currentImageBase64 = null;
       let currentImageMime = 'image/jpeg';
       let currentImageDataUrl = null;
+      let currentImageThumbUrl = null;
+
+      function makeTinyThumb(dataUrl) {
+        return new Promise((resolve) => {
+          try {
+            const img = new Image();
+            img.onload = () => {
+              const maxDim = 140;
+              const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+              const w = Math.max(1, Math.round(img.width * scale));
+              const h = Math.max(1, Math.round(img.height * scale));
+              const c = document.createElement('canvas');
+              c.width = w;
+              c.height = h;
+              c.getContext('2d').drawImage(img, 0, 0, w, h);
+              const thumb = c.toDataURL('image/jpeg', 0.55);
+              resolve(thumb.length <= 14000 ? thumb : null);
+            };
+            img.onerror = () => resolve(null);
+            img.src = dataUrl;
+          } catch (e) {
+            resolve(null);
+          }
+        });
+      }
       let baseScanResult = null;
       let currentMultiplier = 1;
       let weeklyChartInst = null;
@@ -1914,8 +1960,10 @@
       // ==================== AI PHOTO & TEXT SCANNER ====================
       function setPreviewImage(dataUrl, mime, rawBase64) {
         currentImageDataUrl = dataUrl;
+        currentImageThumbUrl = null;
         currentImageMime = mime || 'image/jpeg';
         currentImageBase64 = rawBase64;
+        makeTinyThumb(dataUrl).then(t => { if (currentImageDataUrl === dataUrl) currentImageThumbUrl = t; });
         document.getElementById('imagePreview').src = dataUrl;
         document.getElementById('uploadPlaceholder').classList.add('hidden');
         document.getElementById('imagePreviewWrap').classList.remove('hidden');
@@ -1925,6 +1973,7 @@
       function clearPreviewImage() {
         currentImageBase64 = null;
         currentImageDataUrl = null;
+        currentImageThumbUrl = null;
         document.getElementById('mealPhotoInput').value = '';
         document.getElementById('mealGalleryInput').value = '';
         document.getElementById('imagePreview').src = '';
@@ -1940,9 +1989,26 @@
         }
         const reader = new FileReader();
         reader.onload = () => {
-          const dataUrl = reader.result;
-          const base64 = dataUrl.split(',')[1];
-          setPreviewImage(dataUrl, file.type || 'image/jpeg', base64);
+          const rawUrl = reader.result;
+          const img = new Image();
+          img.onload = () => {
+            try {
+              const maxSide = 1024;
+              const scale = Math.min(1, maxSide / Math.max(img.width || 1, img.height || 1));
+              const w = Math.max(1, Math.round(img.width * scale));
+              const h = Math.max(1, Math.round(img.height * scale));
+              const c = document.createElement('canvas');
+              c.width = w;
+              c.height = h;
+              c.getContext('2d').drawImage(img, 0, 0, w, h);
+              const compressed = c.toDataURL('image/jpeg', 0.82);
+              setPreviewImage(compressed, 'image/jpeg', compressed.split(',')[1]);
+            } catch (e) {
+              setPreviewImage(rawUrl, file.type || 'image/jpeg', rawUrl.split(',')[1]);
+            }
+          };
+          img.onerror = () => setPreviewImage(rawUrl, file.type || 'image/jpeg', rawUrl.split(',')[1]);
+          img.src = rawUrl;
         };
         reader.readAsDataURL(file);
       }
@@ -3768,7 +3834,8 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
             cloudToken = res.token;
             cloudAuthUser = res.user;
             cloudViewUser = res.user;
-            cloudUserData = { ...createFreshUserData(), ...(res.data || {}) };
+            cloudUserData = sanitizeUserDataBlobs({ ...createFreshUserData(), ...(res.data || {}) });
+            const hadPendingOnLogin = applyPendingCloudSaveIfAny(res.user.id);
             if (res.gemini_model) db.sharedApi.model = res.gemini_model;
               if (typeof res.announcement === 'string') globalAnnouncementText = res.announcement;
               if (res.daily_scan_limit !== undefined) globalDailyScanLimit = Number(res.daily_scan_limit) || 0;
@@ -3783,6 +3850,7 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
             selectedLoginUserId = null;
             err.classList.add('hidden');
             mountActiveUser();
+            if (hadPendingOnLogin) scheduleCloudSave();
             showToast(`Signed in as ${res.user.name}`);
           } catch (err2) {
             tracker.count += 1;
@@ -4144,7 +4212,7 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
           fat: Number(document.getElementById('resFat').value) || 0,
           fiber: Number(document.getElementById('resFiber').value) || 0,
           source: 'ai',
-          image: (scanMode === 'photo' && currentImageDataUrl) ? currentImageDataUrl : undefined
+          image: (scanMode === 'photo' && currentImageThumbUrl) ? currentImageThumbUrl : undefined
         };
         data.logs.push(meal);
         saveDB();
@@ -4166,7 +4234,7 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
           fat: Number(document.getElementById('resFat').value) || 0,
           fiber: Number(document.getElementById('resFiber').value) || 0,
           serving: document.getElementById('resServingText').textContent,
-          image: (scanMode === 'photo' && currentImageDataUrl) ? currentImageDataUrl : undefined,
+          image: (scanMode === 'photo' && currentImageThumbUrl) ? currentImageThumbUrl : undefined,
           ingredients: (Array.isArray(baseScanResult?.items) ? baseScanResult.items.map(it => [it.name, '', 'Produce']) : [])
         };
         data.library.unshift(newMeal);
@@ -5279,23 +5347,36 @@ Return ONLY a valid JSON object matching this exact structure (numbers only, no 
       (async function boot() {
         if (CLOUD_ENABLED) {
           if (cloudToken) {
-            try {
-              const res = await sbRpc('nl_get_session_data', { p_token: cloudToken });
-              cloudAuthUser = res.auth_user;
-              cloudViewUser = res.view_user;
-              cloudUserData = { ...createFreshUserData(), ...(res.data || {}) };
-              const hadUnsavedLocal = applyPendingCloudSaveIfAny(res.view_user.id);
-              if (res.gemini_model) db.sharedApi.model = res.gemini_model;
-              if (typeof res.announcement === 'string') globalAnnouncementText = res.announcement;
-              if (res.daily_scan_limit !== undefined) globalDailyScanLimit = Number(res.daily_scan_limit) || 0;
-              loggedInUserId = res.auth_user.id;
-              viewingUserId = res.view_user.id;
-              mountActiveUser();
-              if (hadUnsavedLocal) scheduleCloudSave();
-              return;
-            } catch (e) {
-              cloudToken = null;
-              try { localStorage.removeItem(SESSION_TOKEN_KEY); } catch (err) {}
+            for (let attempt = 0; attempt < 2; attempt++) {
+              try {
+                const res = await sbRpc('nl_get_session_data', { p_token: cloudToken });
+                cloudAuthUser = res.auth_user;
+                cloudViewUser = res.view_user;
+                cloudUserData = sanitizeUserDataBlobs({ ...createFreshUserData(), ...(res.data || {}) });
+                const hadUnsavedLocal = applyPendingCloudSaveIfAny(res.view_user.id);
+                if (res.gemini_model) db.sharedApi.model = res.gemini_model;
+                if (typeof res.announcement === 'string') globalAnnouncementText = res.announcement;
+                if (res.daily_scan_limit !== undefined) globalDailyScanLimit = Number(res.daily_scan_limit) || 0;
+                loggedInUserId = res.auth_user.id;
+                viewingUserId = res.view_user.id;
+                mountActiveUser();
+                if (hadUnsavedLocal) scheduleCloudSave();
+                return;
+              } catch (e) {
+                const msg = String(e?.message || '');
+                const isAuthDead = /expired|invalid|unauthorized|suspended|not found/i.test(msg);
+                if (isAuthDead) {
+                  cloudToken = null;
+                  try { localStorage.removeItem(SESSION_TOKEN_KEY); } catch (err) {}
+                  break;
+                }
+                if (attempt === 0) {
+                  await new Promise(r => setTimeout(r, 900));
+                  continue;
+                }
+                console.warn('Session restore failed (network/timeout):', msg);
+                showToast('Connection slow — refresh to reconnect', 'error');
+              }
             }
           }
           showAuthScreen();
